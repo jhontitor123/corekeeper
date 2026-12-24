@@ -139,17 +139,11 @@
     <!-- Top-Right Action Buttons -->
     <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 max-w-[60vw] sm:max-w-none">
         <span id="save-status" class="hidden sm:inline-block pixel-panel rounded-md px-2 py-1 text-[9px] text-sky-300/90 font-semibold tracking-wide pointer-events-none">Cloud: Ready</span>
-        <button id="btn-scene-toggle" class="touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-purple-200 border-purple-500/70" title="Switch between Town and Mine">
-            MINE
+        <button id="btn-scene-toggle" class="hidden touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-purple-200 border-purple-500/70" title="Return to Town (5s cast)">
+            TOWN
         </button>
         <button id="btn-mute" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-200" title="Toggle Sound">
             🔊
-        </button>
-        <button id="btn-save" class="touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-sky-200 border-sky-500/70" title="Save to Cloud">
-            SAVE
-        </button>
-        <button id="btn-load" class="touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-cyan-200 border-cyan-500/70" title="Load from Cloud">
-            LOAD
         </button>
         <button id="btn-craft-toggle" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-emerald-200 border-emerald-600/70">
             CRAFT
@@ -234,6 +228,17 @@
             <span class="text-2xl leading-none">⛏️</span>
             <span>MINE</span>
         </button>
+    </div>
+
+    <!-- Recall to Town 5s Casting Bar -->
+    <div id="recall-hud" class="hidden fixed bottom-24 md:bottom-16 left-1/2 -translate-x-1/2 z-30 w-64 pixel-panel rounded-xl px-3 py-2 border-purple-500/70 pointer-events-none">
+        <div class="flex items-center justify-between text-[11px] font-bold tracking-wider mb-1">
+            <span class="text-purple-200">🌀 Returning to Town...</span>
+            <span id="recall-text" class="text-purple-300">5.0s</span>
+        </div>
+        <div class="w-full h-2.5 bg-stone-950 rounded-sm border border-purple-700/80 overflow-hidden">
+            <div id="recall-bar" class="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400 transition-all duration-75" style="width: 0%;"></div>
+        </div>
     </div>
 
     <!-- Toast Notification / Victory Banner -->
@@ -374,8 +379,9 @@
         const toastEl = document.getElementById('toast');
         const saveStatusEl = document.getElementById('save-status');
         const btnMute = document.getElementById('btn-mute');
-        const btnSave = document.getElementById('btn-save');
-        const btnLoad = document.getElementById('btn-load');
+        const recallHud = document.getElementById('recall-hud');
+        const recallBar = document.getElementById('recall-bar');
+        const recallText = document.getElementById('recall-text');
         const btnReset = document.getElementById('btn-reset');
         const btnCraftToggle = document.getElementById('btn-craft-toggle');
         const btnCraftClose = document.getElementById('btn-craft-close');
@@ -466,7 +472,9 @@
             lastSync: 0,
             portalCooldown: 0,
             mineBackupPos: null,
-            townOnlineCount: 1
+            townOnlineCount: 1,
+            recallTimer: 0,
+            recallDuration: 5.0
         };
         playerNameInput.value = mpState.name;
 
@@ -531,6 +539,9 @@
                 camera.x = player.x; camera.y = player.y;
                 hudSceneBadge.textContent = 'MINE (Solo Instance)';
                 btnSceneToggle.textContent = 'TOWN';
+                btnSceneToggle.classList.remove('hidden');
+                mpState.recallTimer = 0;
+                recallHud.classList.add('hidden');
                 SFX.portal();
                 showToast('Entered Solo Mine Instance!');
             } else if (target === 'town' && mpState.scene !== 'town') {
@@ -539,6 +550,8 @@
                 }
                 mpState.scene = 'town';
                 mpState.portalCooldown = 1.2;
+                mpState.recallTimer = 0;
+                recallHud.classList.add('hidden');
                 player.x = (TOWN_W / 2) * TILE_SIZE;
                 player.y = (TOWN_H / 2 + 2) * TILE_SIZE;
                 player.knockVx = 0; player.knockVy = 0;
@@ -546,8 +559,9 @@
                 bossHud.classList.add('hidden');
                 hudCompass.classList.add('hidden');
                 hudSceneBadge.textContent = `TOWN (Online: ${Math.max(1, mpState.townOnlineCount)})`;
-                btnSceneToggle.textContent = 'MINE';
+                btnSceneToggle.classList.add('hidden');
                 if (window.syncMyTownPos) window.syncMyTownPos(player.x, player.y, mpState.name, true);
+                if (window.saveGameToCloud) window.saveGameToCloud(true);
                 SFX.portal();
                 showToast('Entered Town Lobby!');
             }
@@ -912,7 +926,17 @@
 
         btnSceneToggle.addEventListener('click', () => {
             SFX.unlock();
-            switchScene(mpState.scene === 'town' ? 'mine' : 'town');
+            if (mpState.scene !== 'mine') return;
+            if (mpState.recallTimer > 0) {
+                mpState.recallTimer = 0;
+                recallHud.classList.add('hidden');
+                showToast('Recall cancelled.');
+            } else {
+                mpState.recallTimer = mpState.recallDuration;
+                recallHud.classList.remove('hidden');
+                SFX.portal();
+                showToast('Channeling return to Town (5s)...');
+            }
         });
 
         btnMine.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); touchMine.buttonHeld = true; }, { passive: false });
@@ -930,14 +954,7 @@
             btnMenuMute.textContent = muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
             showToast(muted ? 'Sound Off' : 'Sound On');
         });
-        btnSave.addEventListener('click', () => {
-            SFX.unlock();
-            if (window.saveGameToCloud) window.saveGameToCloud(false);
-        });
-        btnLoad.addEventListener('click', () => {
-            SFX.unlock();
-            if (window.loadGameFromCloud) window.loadGameFromCloud(false);
-        });
+
         btnReset.addEventListener('click', () => { generateMap(); showToast('New cave generated!'); });
         btnCraftToggle.addEventListener('click', () => craftPanel.classList.toggle('hidden'));
         btnCraftClose.addEventListener('click', () => craftPanel.classList.add('hidden'));
@@ -1082,6 +1099,11 @@
 
         function damagePlayer(amount, sourceX, sourceY, knockStrength = 240) {
             if (player.iFrames > 0 || mpState.scene !== 'mine') return;
+            if (mpState.recallTimer > 0) {
+                mpState.recallTimer = 0;
+                recallHud.classList.add('hidden');
+                showToast('Recall interrupted by hit!');
+            }
             player.hp -= amount;
             player.iFrames = 0.85;
             const a = Math.atan2(player.y - sourceY, player.x - sourceX);
@@ -1279,6 +1301,16 @@
                 }
 
                 // MINE INSTANCE LOGIC
+                if (mpState.recallTimer > 0) {
+                    mpState.recallTimer -= dt;
+                    const progress = Math.max(0, Math.min(1, 1 - mpState.recallTimer / mpState.recallDuration));
+                    recallBar.style.width = `${progress * 100}%`;
+                    recallText.textContent = `${Math.max(0, mpState.recallTimer).toFixed(1)}s`;
+                    if (mpState.recallTimer <= 0) {
+                        switchScene('town');
+                        return;
+                    }
+                }
                 const target = getActiveMiningTarget();
                 const enemyTarget = findAttackableEnemy();
                 const isMiningInput = mouse.leftDown || touchMine.canvasActive || touchMine.buttonHeld;
@@ -1469,6 +1501,102 @@
             ctx.beginPath(); ctx.arc(cx, cy, 18 + pulse * 0.4, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#cffafe';
             ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill();
+
+            // 2D Pixel-Art Mining Town Buildings
+            const drawBuilding = (tx, ty, wTiles, hTiles, roofColor, roofTrim, wallColor, doorColor, signText) => {
+                const bx = tx * TILE_SIZE + offsetX;
+                const by = ty * TILE_SIZE + offsetY;
+                const bw = wTiles * TILE_SIZE;
+                const bh = hTiles * TILE_SIZE;
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.42)';
+                ctx.fillRect(bx + 6, by + 10, bw, bh);
+                // Walls
+                ctx.fillStyle = wallColor;
+                ctx.fillRect(bx + 2, by + Math.floor(bh * 0.42), bw - 4, Math.floor(bh * 0.58));
+                // Roof
+                ctx.fillStyle = roofColor;
+                ctx.fillRect(bx - 4, by, bw + 8, Math.floor(bh * 0.48));
+                ctx.fillStyle = roofTrim;
+                ctx.fillRect(bx - 4, by + Math.floor(bh * 0.42), bw + 8, 6);
+                // Roof tiles detail
+                ctx.fillStyle = 'rgba(0,0,0,0.18)';
+                for (let ry = by + 8; ry < by + Math.floor(bh * 0.4); ry += 10) {
+                    ctx.fillRect(bx, ry, bw, 2);
+                }
+                // Door
+                const dw = 20, dh = 26;
+                const dx = bx + bw / 2 - dw / 2;
+                const dy = by + bh - dh;
+                ctx.fillStyle = '#1e140e';
+                ctx.fillRect(dx - 2, dy - 2, dw + 4, dh + 2);
+                ctx.fillStyle = doorColor;
+                ctx.fillRect(dx, dy, dw, dh);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(dx + dw - 6, dy + 12, 3, 3);
+                // Windows
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(bx + 14, by + Math.floor(bh * 0.58), 16, 14);
+                ctx.fillRect(bx + bw - 30, by + Math.floor(bh * 0.58), 16, 14);
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fillRect(bx + 21, by + Math.floor(bh * 0.58), 2, 14);
+                ctx.fillRect(bx + bw - 23, by + Math.floor(bh * 0.58), 2, 14);
+                // Label
+                if (signText) {
+                    ctx.font = 'bold 10px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(signText, bx + bw / 2 + 1, by - 6);
+                    ctx.fillStyle = '#fde68a';
+                    ctx.fillText(signText, bx + bw / 2, by - 7);
+                }
+            };
+
+            const drawLantern = (tx, ty) => {
+                const lx = tx * TILE_SIZE + offsetX + TILE_SIZE / 2;
+                const ly = ty * TILE_SIZE + offsetY + TILE_SIZE / 2;
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(lx - 2, ly - 10, 4, 22);
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath(); ctx.arc(lx, ly - 12, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'rgba(251, 146, 60, 0.22)';
+                ctx.beginPath(); ctx.arc(lx, ly - 12, 22 + Math.sin(globalTime * 5 + tx) * 3, 0, Math.PI * 2); ctx.fill();
+            };
+
+            const drawTree = (tx, ty) => {
+                const rx = tx * TILE_SIZE + offsetX + TILE_SIZE / 2;
+                const ry = ty * TILE_SIZE + offsetY + TILE_SIZE / 2;
+                ctx.fillStyle = 'rgba(0,0,0,0.35)';
+                ctx.beginPath(); ctx.ellipse(rx, ry + 14, 16, 7, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#5c3a21';
+                ctx.fillRect(rx - 5, ry, 10, 14);
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath(); ctx.arc(rx, ry - 8, 18, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath(); ctx.arc(rx - 5, ry - 13, 10, 0, Math.PI * 2); ctx.fill();
+            };
+
+            // Buildings around the plaza
+            drawBuilding(3, 5, 4, 3, '#7c2d12', '#9a3412', '#57534e', '#451a03', 'BLACKSMITH');
+            drawBuilding(17, 5, 4, 3, '#1e3a8a', '#1d4ed8', '#78716c', '#451a03', 'MINER GUILD');
+            drawBuilding(3, 15, 4, 3, '#065f46', '#047857', '#a8a29e', '#78350f', 'INN & REST');
+            drawBuilding(17, 15, 4, 3, '#78350f', '#b45309', '#78716c', '#451a03', 'SUPPLY SHOP');
+
+            // Decorative Lanterns & Trees
+            drawLantern(9, 7);
+            drawLantern(15, 7);
+            drawLantern(9, 15);
+            drawLantern(15, 15);
+            drawTree(2, 2); drawTree(6, 2); drawTree(18, 2); drawTree(21, 2);
+            drawTree(2, 11); drawTree(21, 11);
+            drawTree(2, 20); drawTree(10, 21); drawTree(14, 21); drawTree(21, 20);
+
+            // Ore crates next to Blacksmith
+            const cxCrate = 7.4 * TILE_SIZE + offsetX;
+            const cyCrate = 7.2 * TILE_SIZE + offsetY;
+            ctx.fillStyle = '#78350f'; ctx.fillRect(cxCrate, cyCrate, 18, 16);
+            ctx.fillStyle = '#f59e0b'; ctx.fillRect(cxCrate + 3, cyCrate + 3, 5, 5);
+            ctx.fillStyle = '#38bdf8'; ctx.fillRect(cxCrate + 10, cyCrate + 4, 5, 5);
 
             // Mine Portal at top of Town
             const porX = (PORTAL_TILE.x + 0.5) * TILE_SIZE + offsetX;
@@ -2147,7 +2275,7 @@
             if (autoSaveInterval) clearInterval(autoSaveInterval);
             autoSaveInterval = setInterval(() => {
                 window.saveGameToCloud(true);
-            }, 15000);
+            }, 8000);
         };
     </script>
 </body>
