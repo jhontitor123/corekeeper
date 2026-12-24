@@ -1,0 +1,1855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Core Keeper Prototype</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #16110e;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .pixel-panel {
+            background: rgba(24, 18, 15, 0.88);
+            border: 1px solid rgba(180, 120, 60, 0.45);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(4px);
+        }
+        .touch-btn {
+            background: rgba(34, 26, 20, 0.88);
+            border: 1px solid rgba(217, 155, 82, 0.55);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            transition: transform 0.08s ease, background 0.1s ease;
+        }
+        .touch-btn:active {
+            transform: scale(0.93);
+            background: rgba(70, 50, 32, 0.92);
+        }
+    </style>
+</head>
+<body>
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top-Left Minimalist Inventory HUD -->
+    <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-10 flex flex-col gap-1.5 pointer-events-none">
+        <!-- Player HP Bar -->
+        <div class="pixel-panel rounded-lg px-2.5 py-1.5 flex items-center gap-2 text-[10px] sm:text-xs">
+            <span class="text-rose-400 font-bold tracking-wider">HP</span>
+            <div class="w-24 sm:w-32 h-3 bg-stone-900 rounded-sm border border-stone-700 overflow-hidden">
+                <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-150" style="width: 100%;"></div>
+            </div>
+            <span id="hud-hp-text" class="text-rose-200 font-bold w-8 text-right">100</span>
+        </div>
+
+        <!-- Resource Counters -->
+        <div class="pixel-panel rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-sm">
+            <div class="flex items-center gap-1" title="Dirt / Clay">
+                <span class="w-3 h-3 rounded-sm inline-block border border-amber-900" style="background: #7c5134;"></span>
+                <span id="hud-dirt" class="text-amber-100 font-bold">0</span>
+            </div>
+            <div class="flex items-center gap-1" title="Stone">
+                <span class="w-3 h-3 rounded-sm inline-block border border-stone-500" style="background: #6c7278;"></span>
+                <span id="hud-stone" class="text-stone-200 font-bold">0</span>
+            </div>
+            <div class="flex items-center gap-1" title="Ore / Crystal">
+                <span class="w-3 h-3 rounded-sm inline-block border border-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.7)]" style="background: #f59e0b;"></span>
+                <span id="hud-ore" class="text-amber-300 font-bold">0</span>
+            </div>
+            <div class="flex items-center gap-1" title="Slime Gel">
+                <span class="w-3 h-3 rounded-full inline-block border border-emerald-300 shadow-[0_0_6px_rgba(52,211,153,0.7)]" style="background: #10b981;"></span>
+                <span id="hud-gel" class="text-emerald-300 font-bold">0</span>
+            </div>
+            <div class="flex items-center gap-1 border-l border-amber-900/60 pl-2" title="Torches">
+                <span class="w-3 h-3 rounded-full inline-block bg-orange-400 shadow-[0_0_8px_#fb923c]"></span>
+                <span id="hud-torches" class="text-orange-300 font-bold">4</span>
+            </div>
+            <div class="flex items-center gap-1 border-l border-amber-900/60 pl-2" title="King Slime Crown Trophy">
+                <span class="text-xs leading-none">👑</span>
+                <span id="hud-crowns" class="text-yellow-300 font-bold">0</span>
+            </div>
+        </div>
+
+        <!-- Pickaxe Tier & Boss Compass Row -->
+        <div class="flex flex-wrap items-center gap-1.5">
+            <div class="pixel-panel rounded-md px-2 py-0.5 text-[9px] sm:text-[10px] tracking-wider text-amber-200/90 uppercase">
+                Tool: <span id="hud-pickaxe" class="text-amber-300 font-bold">Wood Pickaxe</span>
+            </div>
+            <div id="hud-compass" class="pixel-panel rounded-md px-2 py-0.5 text-[9px] sm:text-[10px] tracking-wider text-emerald-300 flex items-center gap-1">
+                <span id="compass-arrow" class="inline-block font-bold transition-transform duration-75">➤</span>
+                <span id="compass-dist">BOSS: --t</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top-Center Boss HP Bar (Hidden until within 10 tiles of King Slime) -->
+    <div id="boss-hud" class="hidden fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 z-20 w-[72vw] max-w-md pixel-panel rounded-xl px-3 py-2 border-emerald-500/70 pointer-events-none">
+        <div class="flex items-center justify-between text-[11px] sm:text-xs font-extrabold tracking-widest mb-1">
+            <span class="text-yellow-300 flex items-center gap-1.5">
+                👑 KING SLIME
+                <span id="boss-shield-badge" class="hidden text-[9px] px-1.5 py-0.5 rounded bg-cyan-900/80 border border-cyan-400 text-cyan-200 animate-pulse">SHIELDED</span>
+            </span>
+            <span id="boss-hp-text" class="text-emerald-200">500 / 500</span>
+        </div>
+        <div class="w-full h-3.5 bg-stone-950 rounded-sm border border-emerald-700/80 overflow-hidden">
+            <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-emerald-600 via-lime-400 to-yellow-300 transition-all duration-100" style="width: 100%;"></div>
+        </div>
+    </div>
+
+    <!-- Top-Right Action Buttons (Mute, Save, Load, Craft, New Map) -->
+    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 max-w-[60vw] sm:max-w-none">
+        <span id="save-status" class="hidden sm:inline-block pixel-panel rounded-md px-2 py-1 text-[9px] text-sky-300/90 font-semibold tracking-wide pointer-events-none">Cloud: Ready</span>
+        <button id="btn-mute" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-200" title="Toggle Sound">
+            🔊
+        </button>
+        <button id="btn-save" class="touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-sky-200 border-sky-500/70" title="Save to Cloud">
+            SAVE
+        </button>
+        <button id="btn-load" class="touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-cyan-200 border-cyan-500/70" title="Load from Cloud">
+            LOAD
+        </button>
+        <button id="btn-craft-toggle" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-emerald-200 border-emerald-600/70">
+            CRAFT
+        </button>
+        <button id="btn-reset" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-amber-200/90">
+            NEW MAP
+        </button>
+    </div>
+
+    <!-- Toggleable Crafting Panel -->
+    <div id="craft-panel" class="hidden fixed top-14 right-3 sm:top-16 sm:right-4 z-30 w-64 sm:w-72 max-h-[75vh] overflow-y-auto pixel-panel rounded-xl p-3 text-xs">
+        <div class="flex items-center justify-between border-b border-amber-900/60 pb-2 mb-2.5">
+            <span class="text-amber-200 font-bold tracking-wider">CRAFTING</span>
+            <button id="btn-craft-close" class="text-stone-400 hover:text-amber-200 px-1.5 py-0.5 text-sm leading-none">✕</button>
+        </div>
+        <div class="flex flex-col gap-2">
+            <button id="craft-torch" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-orange-400 flex items-center justify-between">
+                <div>
+                    <div class="text-orange-300 font-bold">2x Torch</div>
+                    <div class="text-[10px] text-stone-400">Cost: 2 Dirt/Clay</div>
+                </div>
+                <span class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
+            </button>
+            <button id="craft-stone-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-stone-400 flex items-center justify-between">
+                <div>
+                    <div class="text-stone-200 font-bold">Stone Pickaxe</div>
+                    <div class="text-[10px] text-stone-400">2x Mine | 22 DMG · 5 Stone</div>
+                </div>
+                <span id="status-stone-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
+            </button>
+            <button id="craft-copper-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-amber-400 flex items-center justify-between">
+                <div>
+                    <div class="text-amber-300 font-bold">Copper Pickaxe</div>
+                    <div class="text-[10px] text-stone-400">3.5x Mine | 34 DMG · 4 Ore, 4 Stone</div>
+                </div>
+                <span id="status-copper-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
+            </button>
+            <button id="craft-gold-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-yellow-400 flex items-center justify-between">
+                <div>
+                    <div class="text-yellow-300 font-bold">Golden Pickaxe</div>
+                    <div class="text-[10px] text-stone-400">5x Mine | 48 DMG · 6 Ore, 6 Stone</div>
+                </div>
+                <span id="status-gold-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
+            </button>
+            <button id="craft-crystal-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-sky-400 flex items-center justify-between">
+                <div>
+                    <div class="text-sky-300 font-bold">Crystal Pickaxe</div>
+                    <div class="text-[10px] text-stone-400">7x Mine | 68 DMG · 10 Ore, 4 Gel</div>
+                </div>
+                <span id="status-crystal-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
+            </button>
+            <button id="craft-heal" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-emerald-400 flex items-center justify-between">
+                <div>
+                    <div class="text-emerald-300 font-bold">Healing Gel (+40 HP)</div>
+                    <div class="text-[10px] text-stone-400">Cost: 2 Slime Gel</div>
+                </div>
+                <span class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">USE</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Desktop Controls Hint -->
+    <div class="hidden md:flex fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pixel-panel rounded-full px-4 py-1.5 text-[11px] text-amber-100/80 gap-4 pointer-events-none">
+        <span><b class="text-amber-300">WASD / Arrows</b> Move</span>
+        <span><b class="text-amber-300">Left Click Hold</b> Mine / Attack</span>
+        <span><b class="text-amber-300">Right Click / F</b> Torch</span>
+        <span><b class="text-amber-300">R</b> New Map</span>
+    </div>
+
+    <!-- Mobile Virtual Joystick (Bottom-Left) -->
+    <div id="joystick-zone" class="fixed bottom-6 left-6 z-20 w-28 h-28 rounded-full bg-stone-900/45 border border-amber-500/40 flex items-center justify-center md:hidden">
+        <div id="joystick-knob" class="w-12 h-12 rounded-full bg-amber-500/55 border border-amber-300/80 shadow-lg pointer-events-none"></div>
+    </div>
+
+    <!-- Mobile Action Buttons (Bottom-Right) -->
+    <div class="fixed bottom-6 right-5 z-20 flex items-end gap-3 md:hidden">
+        <button id="btn-torch" class="touch-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-[10px] font-bold text-orange-300 border-orange-500/60">
+            <span class="text-lg leading-none">🔥</span>
+            <span>TORCH</span>
+        </button>
+        <button id="btn-mine" class="touch-btn w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs font-bold text-amber-200 border-amber-400/75">
+            <span class="text-2xl leading-none">⛏️</span>
+            <span>MINE</span>
+        </button>
+    </div>
+
+    <!-- Toast Notification / Victory Banner -->
+    <div id="toast" class="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full pixel-panel text-amber-200 text-xs sm:text-sm font-bold opacity-0 transition-opacity duration-200 pointer-events-none whitespace-nowrap"></div>
+
+    <script>
+        // ============================================================
+        // Web Audio API Retro Synthesized SFX Module
+        // ============================================================
+        const SFX = {
+            ctx: null,
+            muted: false,
+            unlock() {
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                } catch (e) {
+                    console.warn('Audio unlock skipped:', e);
+                }
+            },
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            },
+            playTone(freqStart, freqEnd, duration, type = 'square', gainPeak = 0.08) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freqStart, now);
+                    if (freqEnd && freqEnd !== freqStart) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+                    }
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration + 0.02);
+                } catch (e) {}
+            },
+            mineHit() {
+                this.playTone(220 + Math.random() * 60, 110, 0.06, 'triangle', 0.07);
+            },
+            mineReject() {
+                this.playTone(980, 620, 0.08, 'triangle', 0.08);
+            },
+            mineBreak() {
+                this.playTone(180, 65, 0.14, 'square', 0.09);
+                setTimeout(() => this.playTone(320, 480, 0.09, 'triangle', 0.06), 30);
+            },
+            slimeHit() {
+                this.playTone(300, 140, 0.09, 'sawtooth', 0.07);
+            },
+            slimeDefeat() {
+                this.playTone(240, 520, 0.12, 'square', 0.08);
+                setTimeout(() => this.playTone(420, 120, 0.14, 'triangle', 0.08), 55);
+            },
+            bossSlam() {
+                this.playTone(125, 32, 0.36, 'sawtooth', 0.16);
+                this.playTone(90, 28, 0.42, 'sine', 0.2);
+            },
+            torchPlace() {
+                this.playTone(280, 580, 0.12, 'triangle', 0.07);
+                setTimeout(() => this.playTone(520, 680, 0.08, 'sine', 0.04), 45);
+            },
+            craft() {
+                this.playTone(392, 392, 0.08, 'square', 0.06);
+                setTimeout(() => this.playTone(494, 494, 0.08, 'square', 0.06), 70);
+                setTimeout(() => this.playTone(587, 587, 0.08, 'square', 0.06), 140);
+                setTimeout(() => this.playTone(784, 784, 0.16, 'square', 0.07), 210);
+            },
+            heal() {
+                this.playTone(440, 660, 0.12, 'sine', 0.09);
+                setTimeout(() => this.playTone(554, 880, 0.18, 'sine', 0.08), 80);
+            },
+            playerHit() {
+                this.playTone(160, 70, 0.14, 'sawtooth', 0.11);
+            },
+            victory() {
+                const notes = [523, 659, 784, 1046];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, n, i === 3 ? 0.35 : 0.11, 'square', 0.08), i * 110);
+                });
+            }
+        };
+
+        ['pointerdown', 'touchstart', 'keydown'].forEach(evt => {
+            window.addEventListener(evt, () => SFX.unlock(), { once: false, passive: true });
+        });
+
+        // ============================================================
+        // Canvas & HUD Setup
+        // ============================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const lightCanvas = document.createElement('canvas');
+        const lightCtx = lightCanvas.getContext('2d');
+
+        const hudHpBar = document.getElementById('hud-hp-bar');
+        const hudHpText = document.getElementById('hud-hp-text');
+        const hudDirt = document.getElementById('hud-dirt');
+        const hudStone = document.getElementById('hud-stone');
+        const hudOre = document.getElementById('hud-ore');
+        const hudGel = document.getElementById('hud-gel');
+        const hudTorches = document.getElementById('hud-torches');
+        const hudCrowns = document.getElementById('hud-crowns');
+        const hudPickaxe = document.getElementById('hud-pickaxe');
+        const hudCompass = document.getElementById('hud-compass');
+        const compassArrow = document.getElementById('compass-arrow');
+        const compassDist = document.getElementById('compass-dist');
+
+        const bossHud = document.getElementById('boss-hud');
+        const bossShieldBadge = document.getElementById('boss-shield-badge');
+        const bossHpBar = document.getElementById('boss-hp-bar');
+        const bossHpText = document.getElementById('boss-hp-text');
+
+        const toastEl = document.getElementById('toast');
+        const saveStatusEl = document.getElementById('save-status');
+        const btnMute = document.getElementById('btn-mute');
+        const btnSave = document.getElementById('btn-save');
+        const btnLoad = document.getElementById('btn-load');
+        const btnReset = document.getElementById('btn-reset');
+        const btnCraftToggle = document.getElementById('btn-craft-toggle');
+        const btnCraftClose = document.getElementById('btn-craft-close');
+        const craftPanel = document.getElementById('craft-panel');
+        const craftTorchBtn = document.getElementById('craft-torch');
+        const craftStonePickBtn = document.getElementById('craft-stone-pick');
+        const craftCopperPickBtn = document.getElementById('craft-copper-pick');
+        const craftGoldPickBtn = document.getElementById('craft-gold-pick');
+        const craftCrystalPickBtn = document.getElementById('craft-crystal-pick');
+        const craftHealBtn = document.getElementById('craft-heal');
+        const statusStonePick = document.getElementById('status-stone-pick');
+        const statusCopperPick = document.getElementById('status-copper-pick');
+        const statusGoldPick = document.getElementById('status-gold-pick');
+        const statusCrystalPick = document.getElementById('status-crystal-pick');
+        const btnMine = document.getElementById('btn-mine');
+        const btnTorch = document.getElementById('btn-torch');
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+
+        // ============================================================
+        // Constants & Tile Definitions (with Tier System)
+        // ============================================================
+        const MAP_W = 60;
+        const MAP_H = 60;
+        const TILE_SIZE = 40;
+        const MINE_RANGE = 2.6;
+        const ATTACK_RANGE = 2.8;
+        const ATTACK_COOLDOWN = 0.28;
+        const BIOME2_RADIUS = 14;
+
+        const TILE = {
+            FLOOR: 0,
+            DIRT: 1,
+            STONE: 2,
+            COPPER: 3,
+            GOLD: 4,
+            CORE: 5,
+            CLAY_FLOOR: 6,
+            CLAY_WALL: 7,
+            CRYSTAL: 8
+        };
+
+        const TILE_DATA = {
+            [TILE.FLOOR]:      { solid: false, hp: 0,     tier: 0,  topColor: '#3a2c22', frontColor: '#2d221a' },
+            [TILE.DIRT]:       { solid: true,  hp: 45,    tier: 0,  topColor: '#7c5134', frontColor: '#593722' },
+            [TILE.STONE]:      { solid: true,  hp: 95,    tier: 1,  topColor: '#6c7278', frontColor: '#484d52' },
+            [TILE.COPPER]:     { solid: true,  hp: 115,   tier: 2,  topColor: '#6c7278', frontColor: '#484d52', oreColor: '#d97706' },
+            [TILE.GOLD]:       { solid: true,  hp: 140,   tier: 3,  topColor: '#6c7278', frontColor: '#484d52', oreColor: '#facc15' },
+            [TILE.CORE]:       { solid: true,  hp: 99999, tier: 99, topColor: '#0e7490', frontColor: '#155e75', oreColor: '#22d3ee' },
+            [TILE.CLAY_FLOOR]: { solid: false, hp: 0,     tier: 0,  topColor: '#5c3128', frontColor: '#47251e' },
+            [TILE.CLAY_WALL]:  { solid: true,  hp: 80,    tier: 2,  topColor: '#8d4332', frontColor: '#632b1f' },
+            [TILE.CRYSTAL]:    { solid: true,  hp: 130,   tier: 4,  topColor: '#7a3b2e', frontColor: '#52251d', oreColor: '#38bdf8' }
+        };
+
+        const PICKAXES = {
+            wood:    { name: 'Wood Pickaxe',    tier: 0, speedMult: 1.0, damage: 12 },
+            stone:   { name: 'Stone Pickaxe',   tier: 1, speedMult: 2.0, damage: 22 },
+            copper:  { name: 'Copper Pickaxe',  tier: 2, speedMult: 3.5, damage: 34 },
+            gold:    { name: 'Golden Pickaxe',  tier: 3, speedMult: 5.0, damage: 48 },
+            crystal: { name: 'Crystal Pickaxe', tier: 4, speedMult: 7.0, damage: 68 }
+        };
+
+        // ============================================================
+        // Game State
+        // ============================================================
+        let map = [];
+        let tileHP = [];
+        let tileSeed = [];
+        let torches = [];
+        let slimes = [];
+        let boss = null;
+        let arenaCenter = { x: 0, y: 0 };
+        let particles = [];
+        let shockwaves = [];
+        let floatingDrops = [];
+        let globalTime = 0;
+        let toastTimer = null;
+        let mineSfxCooldown = 0;
+        let mineWarnCooldown = 0;
+
+        const inventory = { dirt: 0, stone: 0, ore: 0, gel: 0, torches: 4, crowns: 0 };
+
+        const player = {
+            x: (MAP_W / 2) * TILE_SIZE,
+            y: (MAP_H / 2 + 2) * TILE_SIZE,
+            radius: 11,
+            speed: 180,
+            dir: { x: 0, y: 1 },
+            walkTime: 0,
+            swingTime: 0,
+            hp: 100,
+            maxHp: 100,
+            iFrames: 0,
+            knockVx: 0,
+            knockVy: 0,
+            attackCooldown: 0,
+            pickaxeTier: 'wood'
+        };
+
+        const camera = { x: player.x, y: player.y, shake: 0 };
+        const keys = {};
+        const mouse = { screenX: 0, screenY: 0, worldX: 0, worldY: 0, tileX: 0, tileY: 0, leftDown: false };
+        const joystick = { active: false, id: null, dx: 0, dy: 0, maxR: 40 };
+        const touchMine = { canvasActive: false, buttonHeld: false };
+
+        function showToast(msg, duration = 1800) {
+            toastEl.textContent = msg;
+            toastEl.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, duration);
+        }
+
+        function resizeCanvas() {
+            const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
+            const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
+            canvas.width = w;
+            canvas.height = h;
+            lightCanvas.width = w;
+            lightCanvas.height = h;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function setTile(x, y, type) {
+            if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+            map[y][x] = type;
+            tileHP[y][x] = TILE_DATA[type].hp;
+        }
+
+        function isFloorTile(t) {
+            return t === TILE.FLOOR || t === TILE.CLAY_FLOOR;
+        }
+
+        function hasBossMinionsAlive() {
+            return slimes.some(s => s.isBossMinion === true);
+        }
+
+        function spawnBossMinions() {
+            if (!boss) return;
+            const count = 2 + Math.floor(Math.random() * 2); // 2-3 minions
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+                const dist = 36 + Math.random() * 18;
+                const mx = boss.x + Math.cos(angle) * dist;
+                const my = boss.y + Math.sin(angle) * dist;
+                slimes.push({
+                    x: mx,
+                    y: my,
+                    hp: 35,
+                    maxHp: 35,
+                    radius: 10,
+                    isBossMinion: true,
+                    wanderAngle: angle,
+                    wanderTimer: 1.0,
+                    bouncePhase: Math.random() * Math.PI * 2,
+                    flashTimer: 0,
+                    knockVx: Math.cos(angle) * 140,
+                    knockVy: Math.sin(angle) * 140
+                });
+                spawnParticles(mx, my, '#6ee7b7', 8);
+            }
+            SFX.slimeDefeat();
+            spawnDropText(boss.x, boss.y - 48, 'MINIONS SPAWNED!', '#67e8f9');
+            showToast('King Slime shielded! Kill its minions!');
+        }
+
+        // ============================================================
+        // Procedural Map & Boss Arena Generation
+        // ============================================================
+        function generateMap() {
+            map = [];
+            tileHP = [];
+            tileSeed = [];
+            torches = [];
+            slimes = [];
+            particles = [];
+            shockwaves = [];
+            floatingDrops = [];
+            boss = null;
+
+            const cx = Math.floor(MAP_W / 2);
+            const cy = Math.floor(MAP_H / 2);
+
+            for (let y = 0; y < MAP_H; y++) {
+                map[y] = [];
+                tileHP[y] = [];
+                tileSeed[y] = [];
+                for (let x = 0; x < MAP_W; x++) {
+                    tileSeed[y][x] = Math.random();
+                    const dist = Math.hypot(x - cx, y - cy);
+                    const inBiome2 = dist > BIOME2_RADIUS;
+                    let type = inBiome2 ? TILE.CLAY_WALL : TILE.DIRT;
+
+                    if (x === 0 || y === 0 || x === MAP_W - 1 || y === MAP_H - 1) {
+                        type = TILE.STONE;
+                    } else if (dist < 4.5) {
+                        type = TILE.FLOOR;
+                    } else if (inBiome2) {
+                        const r = Math.random();
+                        if (r < 0.085) type = TILE.CRYSTAL;
+                        else if (r < 0.14) type = TILE.COPPER;
+                        else if (r < 0.30) type = TILE.CLAY_FLOOR;
+                    } else {
+                        const r = Math.random();
+                        if (dist > 8 && r < 0.18) type = TILE.STONE;
+                        if (type === TILE.STONE || r < 0.08) {
+                            const oreRoll = Math.random();
+                            if (oreRoll < 0.14) type = TILE.GOLD;
+                            else if (oreRoll < 0.38) type = TILE.COPPER;
+                        }
+                    }
+                    map[y][x] = type;
+                    tileHP[y][x] = TILE_DATA[type].hp;
+                }
+            }
+
+            // Carve winding tunnels outward from Core
+            for (let i = 0; i < 20; i++) {
+                let wx = cx + Math.floor((Math.random() - 0.5) * 6);
+                let wy = cy + Math.floor((Math.random() - 0.5) * 6);
+                for (let step = 0; step < 34; step++) {
+                    if (wx > 2 && wx < MAP_W - 3 && wy > 2 && wy < MAP_H - 3) {
+                        const ft = Math.hypot(wx - cx, wy - cy) > BIOME2_RADIUS ? TILE.CLAY_FLOOR : TILE.FLOOR;
+                        setTile(wx, wy, ft);
+                        if (Math.random() < 0.55) setTile(wx + 1, wy, ft);
+                    }
+                    const dir = Math.floor(Math.random() * 4);
+                    if (dir === 0) wx++;
+                    else if (dir === 1) wx--;
+                    else if (dir === 2) wy++;
+                    else wy--;
+                }
+            }
+
+            // Create circular Boss Arena 18-22 tiles from Core
+            const arenaAngle = Math.random() * Math.PI * 2;
+            const arenaDist = 18 + Math.random() * 4;
+            const ax = Math.max(8, Math.min(MAP_W - 9, Math.round(cx + Math.cos(arenaAngle) * arenaDist)));
+            const ay = Math.max(8, Math.min(MAP_H - 9, Math.round(cy + Math.sin(arenaAngle) * arenaDist)));
+            arenaCenter = { x: ax, y: ay };
+            const arenaRadius = 5.5;
+
+            for (let y = ay - 6; y <= ay + 6; y++) {
+                for (let x = ax - 6; x <= ax + 6; x++) {
+                    if (x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2) {
+                        if (Math.hypot(x - ax, y - ay) <= arenaRadius) {
+                            setTile(x, y, TILE.CLAY_FLOOR);
+                        }
+                    }
+                }
+            }
+
+            // Carve a guaranteed path toward the arena
+            let px = ax, py = ay;
+            for (let s = 0; s < 40; s++) {
+                if (Math.hypot(px - cx, py - cy) < 3) break;
+                const ft = Math.hypot(px - cx, py - cy) > BIOME2_RADIUS ? TILE.CLAY_FLOOR : TILE.FLOOR;
+                setTile(px, py, ft);
+                if (Math.abs(cx - px) > Math.abs(cy - py)) px += Math.sign(cx - px);
+                else py += Math.sign(cy - py);
+            }
+
+            setTile(cx, cy, TILE.CORE);
+            torches.push({ x: (cx - 2 + 0.5) * TILE_SIZE, y: (cy + 0.5) * TILE_SIZE, phase: 0 });
+            torches.push({ x: (cx + 2 + 0.5) * TILE_SIZE, y: (cy + 0.5) * TILE_SIZE, phase: 2.1 });
+
+            torches.push({ x: (ax - 3.5 + 0.5) * TILE_SIZE, y: (ay - 3.5 + 0.5) * TILE_SIZE, phase: 0.7 });
+            torches.push({ x: (ax + 3.5 + 0.5) * TILE_SIZE, y: (ay - 3.5 + 0.5) * TILE_SIZE, phase: 1.9 });
+            torches.push({ x: (ax - 3.5 + 0.5) * TILE_SIZE, y: (ay + 3.5 + 0.5) * TILE_SIZE, phase: 3.1 });
+            torches.push({ x: (ax + 3.5 + 0.5) * TILE_SIZE, y: (ay + 3.5 + 0.5) * TILE_SIZE, phase: 4.3 });
+
+            boss = {
+                x: (ax + 0.5) * TILE_SIZE,
+                y: (ay + 0.5) * TILE_SIZE,
+                hp: 500,
+                maxHp: 500,
+                nextSpawnHpPct: 90,
+                radius: 28,
+                state: 'hop',
+                stateTimer: 2.2,
+                targetX: (ax + 0.5) * TILE_SIZE,
+                targetY: (ay + 0.5) * TILE_SIZE,
+                startX: (ax + 0.5) * TILE_SIZE,
+                startY: (ay + 0.5) * TILE_SIZE,
+                jumpProgress: 0,
+                jumpHeight: 0,
+                bouncePhase: 0,
+                flashTimer: 0,
+                knockVx: 0,
+                knockVy: 0
+            };
+
+            player.x = (cx + 0.5) * TILE_SIZE;
+            player.y = (cy + 2.5) * TILE_SIZE;
+            player.hp = player.maxHp;
+            player.iFrames = 0;
+            player.knockVx = 0;
+            player.knockVy = 0;
+            camera.x = player.x;
+            camera.y = player.y;
+
+            let attempts = 0;
+            while (slimes.length < 9 && attempts < 450) {
+                attempts++;
+                const sx = Math.floor(3 + Math.random() * (MAP_W - 6));
+                const sy = Math.floor(3 + Math.random() * (MAP_H - 6));
+                if (isFloorTile(map[sy][sx]) && Math.hypot(sx - cx, sy - cy) > 6.5 && Math.hypot(sx - ax, sy - ay) > 6) {
+                    const wx = (sx + 0.5) * TILE_SIZE;
+                    const wy = (sy + 0.5) * TILE_SIZE;
+                    if (!slimes.some(s => Math.hypot(s.x - wx, s.y - wy) < TILE_SIZE * 2)) {
+                        slimes.push({
+                            x: wx, y: wy, hp: 50, maxHp: 50, radius: 12,
+                            isBossMinion: false,
+                            wanderAngle: Math.random() * Math.PI * 2,
+                            wanderTimer: 1 + Math.random() * 2,
+                            bouncePhase: Math.random() * Math.PI * 2,
+                            flashTimer: 0, knockVx: 0, knockVy: 0
+                        });
+                    }
+                }
+            }
+
+            if (inventory.torches < 2) inventory.torches = 4;
+            updateHUD();
+        }
+
+        function setCraftStatus(el, owned) {
+            if (owned) {
+                el.textContent = 'OWNED';
+                el.className = 'text-[10px] px-2 py-1 rounded bg-emerald-900/60 border border-emerald-500/50 text-emerald-300';
+            } else {
+                el.textContent = 'MAKE';
+                el.className = 'text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100';
+            }
+        }
+
+        function updateHUD() {
+            hudDirt.textContent = inventory.dirt;
+            hudStone.textContent = inventory.stone;
+            hudOre.textContent = inventory.ore;
+            hudGel.textContent = inventory.gel;
+            hudTorches.textContent = inventory.torches;
+            hudCrowns.textContent = inventory.crowns;
+            hudPickaxe.textContent = PICKAXES[player.pickaxeTier].name;
+
+            const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+            hudHpBar.style.width = `${hpPct}%`;
+            hudHpText.textContent = Math.ceil(player.hp);
+
+            const curTier = PICKAXES[player.pickaxeTier].tier;
+            setCraftStatus(statusStonePick, curTier >= PICKAXES.stone.tier);
+            setCraftStatus(statusCopperPick, curTier >= PICKAXES.copper.tier);
+            setCraftStatus(statusGoldPick, curTier >= PICKAXES.gold.tier);
+            setCraftStatus(statusCrystalPick, curTier >= PICKAXES.crystal.tier);
+        }
+
+        function spawnParticles(x, y, color, count, speedScale = 1) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = (40 + Math.random() * 110) * speedScale;
+                particles.push({
+                    x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+                    size: 3 + Math.random() * 4, color, life: 0.35 + Math.random() * 0.3, maxLife: 0.65
+                });
+            }
+        }
+
+        function spawnDropText(x, y, text, color) {
+            floatingDrops.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+        }
+
+        // ============================================================
+        // Input Handlers (Desktop & Mobile Touch)
+        // ============================================================
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'KeyF') placeTorchAtPlayerOrCursor(true);
+            if (e.code === 'KeyR') { generateMap(); showToast('New cave generated!'); }
+        });
+        window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+        canvas.addEventListener('mousemove', e => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.screenX = e.clientX - rect.left;
+            mouse.screenY = e.clientY - rect.top;
+        });
+        canvas.addEventListener('mousedown', e => {
+            if (e.button === 0) mouse.leftDown = true;
+            if (e.button === 2) placeTorchAtPlayerOrCursor(true);
+        });
+        window.addEventListener('mouseup', e => {
+            if (e.button === 0) mouse.leftDown = false;
+        });
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches.length > 0) {
+                const t = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                mouse.screenX = t.clientX - rect.left;
+                mouse.screenY = t.clientY - rect.top;
+                touchMine.canvasActive = true;
+            }
+        }, { passive: false });
+        canvas.addEventListener('touchmove', e => {
+            if (e.touches.length > 0 && touchMine.canvasActive) {
+                const t = e.touches[0];
+                const rect = canvas.getBoundingClientRect();
+                mouse.screenX = t.clientX - rect.left;
+                mouse.screenY = t.clientY - rect.top;
+            }
+        }, { passive: false });
+        window.addEventListener('touchend', () => { touchMine.canvasActive = false; });
+
+        joystickZone.addEventListener('touchstart', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const t = e.changedTouches[0];
+            joystick.active = true;
+            joystick.id = t.identifier;
+            updateJoystick(t.clientX, t.clientY);
+        }, { passive: false });
+        window.addEventListener('touchmove', e => {
+            if (!joystick.active) return;
+            for (const t of e.changedTouches) {
+                if (t.identifier === joystick.id) {
+                    updateJoystick(t.clientX, t.clientY);
+                    break;
+                }
+            }
+        }, { passive: false });
+        window.addEventListener('touchend', e => {
+            for (const t of e.changedTouches) {
+                if (t.identifier === joystick.id) {
+                    joystick.active = false;
+                    joystick.dx = 0;
+                    joystick.dy = 0;
+                    joystickKnob.style.transform = `translate(0px, 0px)`;
+                }
+            }
+        });
+        function updateJoystick(cx, cy) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = cx - centerX;
+            let dy = cy - centerY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > joystick.maxR) {
+                dx = (dx / dist) * joystick.maxR;
+                dy = (dy / dist) * joystick.maxR;
+            }
+            joystick.dx = dx / joystick.maxR;
+            joystick.dy = dy / joystick.maxR;
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+
+        btnMine.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); touchMine.buttonHeld = true; }, { passive: false });
+        btnMine.addEventListener('touchend', e => { e.preventDefault(); touchMine.buttonHeld = false; });
+        btnMine.addEventListener('mousedown', () => touchMine.buttonHeld = true);
+        btnMine.addEventListener('mouseup', () => touchMine.buttonHeld = false);
+
+        btnTorch.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); placeTorchAtPlayerOrCursor(false); }, { passive: false });
+        btnTorch.addEventListener('click', () => placeTorchAtPlayerOrCursor(false));
+
+        btnMute.addEventListener('click', () => {
+            SFX.unlock();
+            const muted = SFX.toggleMute();
+            btnMute.textContent = muted ? '🔇' : '🔊';
+            showToast(muted ? 'Sound Off' : 'Sound On');
+        });
+        btnSave.addEventListener('click', () => {
+            SFX.unlock();
+            if (window.saveGameToCloud) window.saveGameToCloud(false);
+        });
+        btnLoad.addEventListener('click', () => {
+            SFX.unlock();
+            if (window.loadGameFromCloud) window.loadGameFromCloud(false);
+        });
+        btnReset.addEventListener('click', () => { generateMap(); showToast('New cave generated!'); });
+        btnCraftToggle.addEventListener('click', () => craftPanel.classList.toggle('hidden'));
+        btnCraftClose.addEventListener('click', () => craftPanel.classList.add('hidden'));
+
+        craftTorchBtn.addEventListener('click', () => {
+            if (inventory.dirt >= 2) {
+                inventory.dirt -= 2; inventory.torches += 2;
+                SFX.craft(); updateHUD(); showToast('+2 Torches crafted!');
+            } else showToast('Need 2 Dirt/Clay!');
+        });
+        craftStonePickBtn.addEventListener('click', () => {
+            if (PICKAXES[player.pickaxeTier].tier >= PICKAXES.stone.tier) return showToast('Already upgraded!');
+            if (inventory.stone >= 5) {
+                inventory.stone -= 5; player.pickaxeTier = 'stone';
+                SFX.craft(); updateHUD(); showToast('Crafted Stone Pickaxe!');
+            } else showToast('Need 5 Stone!');
+        });
+        craftCopperPickBtn.addEventListener('click', () => {
+            if (PICKAXES[player.pickaxeTier].tier >= PICKAXES.copper.tier) return showToast('Already upgraded!');
+            if (inventory.ore >= 4 && inventory.stone >= 4) {
+                inventory.ore -= 4; inventory.stone -= 4; player.pickaxeTier = 'copper';
+                SFX.craft(); updateHUD(); showToast('Crafted Copper Pickaxe!');
+            } else showToast('Need 4 Ore & 4 Stone!');
+        });
+        craftGoldPickBtn.addEventListener('click', () => {
+            if (PICKAXES[player.pickaxeTier].tier >= PICKAXES.gold.tier) return showToast('Already upgraded!');
+            if (inventory.ore >= 6 && inventory.stone >= 6) {
+                inventory.ore -= 6; inventory.stone -= 6; player.pickaxeTier = 'gold';
+                SFX.craft(); updateHUD(); showToast('Crafted Golden Pickaxe!');
+            } else showToast('Need 6 Ore & 6 Stone!');
+        });
+        craftCrystalPickBtn.addEventListener('click', () => {
+            if (PICKAXES[player.pickaxeTier].tier >= PICKAXES.crystal.tier) return showToast('Already owned!');
+            if (inventory.ore >= 10 && inventory.gel >= 4) {
+                inventory.ore -= 10; inventory.gel -= 4; player.pickaxeTier = 'crystal';
+                SFX.craft(); updateHUD(); showToast('Crafted Crystal Pickaxe!');
+            } else showToast('Need 10 Ore & 4 Slime Gel!');
+        });
+        craftHealBtn.addEventListener('click', () => {
+            if (player.hp >= player.maxHp) return showToast('HP is already full!');
+            if (inventory.gel >= 2) {
+                inventory.gel -= 2; player.hp = Math.min(player.maxHp, player.hp + 40);
+                SFX.heal();
+                spawnParticles(player.x, player.y, '#34d399', 10);
+                spawnDropText(player.x, player.y - 16, '+40 HP', '#34d399');
+                updateHUD(); showToast('Restored 40 HP!');
+            } else showToast('Need 2 Slime Gel!');
+        });
+
+        function placeTorchAtPlayerOrCursor(preferCursor) {
+            if (inventory.torches <= 0) return showToast('No torches! Craft more.');
+            let px = player.x, py = player.y;
+            if (preferCursor) {
+                const tx = mouse.tileX, ty = mouse.tileY;
+                const d = Math.hypot((tx + 0.5) * TILE_SIZE - player.x, (ty + 0.5) * TILE_SIZE - player.y) / TILE_SIZE;
+                if (tx >= 0 && tx < MAP_W && ty >= 0 && ty < MAP_H && isFloorTile(map[ty][tx]) && d <= MINE_RANGE + 0.5) {
+                    px = (tx + 0.5) * TILE_SIZE;
+                    py = (ty + 0.5) * TILE_SIZE;
+                }
+            }
+            if (!torches.some(t => Math.hypot(t.x - px, t.y - py) < 18)) {
+                torches.push({ x: px, y: py, phase: Math.random() * 10 });
+                inventory.torches--;
+                SFX.torchPlace();
+                updateHUD();
+                spawnParticles(px, py, '#fb923c', 6);
+            }
+        }
+
+        function isSolid(px, py) {
+            const tx = Math.floor(px / TILE_SIZE);
+            const ty = Math.floor(py / TILE_SIZE);
+            if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
+            return TILE_DATA[map[ty][tx]].solid;
+        }
+
+        function moveEntityWithCollision(ent, dx, dy) {
+            const r = ent.radius;
+            const nx = ent.x + dx;
+            if (!isSolid(nx - r, ent.y - r) && !isSolid(nx + r, ent.y - r) && !isSolid(nx - r, ent.y + r) && !isSolid(nx + r, ent.y + r)) {
+                ent.x = nx;
+            }
+            const ny = ent.y + dy;
+            if (!isSolid(ent.x - r, ny - r) && !isSolid(ent.x + r, ny - r) && !isSolid(ent.x - r, ny + r) && !isSolid(ent.x + r, ny + r)) {
+                ent.y = ny;
+            }
+        }
+
+        function getActiveMiningTarget() {
+            if (touchMine.buttonHeld) {
+                const fx = Math.floor((player.x + player.dir.x * TILE_SIZE * 0.95) / TILE_SIZE);
+                const fy = Math.floor((player.y + player.dir.y * TILE_SIZE * 0.95) / TILE_SIZE);
+                if (fx >= 0 && fy >= 0 && fx < MAP_W && fy < MAP_H) {
+                    const t = map[fy][fx];
+                    if (!isFloorTile(t) && t !== TILE.CORE) return { x: fx, y: fy };
+                }
+            }
+            const tx = mouse.tileX, ty = mouse.tileY;
+            if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H) {
+                const dist = Math.hypot((tx + 0.5) * TILE_SIZE - player.x, (ty + 0.5) * TILE_SIZE - player.y) / TILE_SIZE;
+                const t = map[ty][tx];
+                if (dist <= MINE_RANGE && !isFloorTile(t) && t !== TILE.CORE) return { x: tx, y: ty };
+            }
+            return null;
+        }
+
+        function canMineTile(type) {
+            const pTier = PICKAXES[player.pickaxeTier]?.tier ?? 0;
+            const tTier = TILE_DATA[type]?.tier ?? 0;
+            return tTier <= pTier + 1;
+        }
+
+        function findAttackableEnemy() {
+            // Prioritize nearby boss minions first so player naturally breaks the shield
+            let bestMinion = null, bestMinionDist = ATTACK_RANGE * TILE_SIZE;
+            for (const s of slimes) {
+                if (!s.isBossMinion) continue;
+                const d = Math.hypot(s.x - player.x, s.y - player.y);
+                if (d <= bestMinionDist) { bestMinionDist = d; bestMinion = s; }
+            }
+            if (bestMinion) return { kind: 'slime', ent: bestMinion };
+
+            if (boss && Math.hypot(boss.x - player.x, boss.y - player.y) <= ATTACK_RANGE * TILE_SIZE + boss.radius * 0.65 && boss.state !== 'jump') {
+                return { kind: 'boss', ent: boss };
+            }
+            let best = null, bestDist = ATTACK_RANGE * TILE_SIZE;
+            for (const s of slimes) {
+                const d = Math.hypot(s.x - player.x, s.y - player.y);
+                if (d <= bestDist) { bestDist = d; best = s; }
+            }
+            return best ? { kind: 'slime', ent: best } : null;
+        }
+
+        function damagePlayer(amount, sourceX, sourceY, knockStrength = 240) {
+            if (player.iFrames > 0) return;
+            player.hp -= amount;
+            player.iFrames = 0.85;
+            const a = Math.atan2(player.y - sourceY, player.x - sourceX);
+            player.knockVx = Math.cos(a) * knockStrength;
+            player.knockVy = Math.sin(a) * knockStrength;
+            SFX.playerHit();
+            spawnParticles(player.x, player.y, '#fb7185', 8);
+            spawnDropText(player.x, player.y - 18, `-${amount}`, '#fb7185');
+            camera.shake = Math.max(camera.shake, 5.5);
+            updateHUD();
+            if (player.hp <= 0) respawnPlayer();
+        }
+
+        function respawnPlayer() {
+            const cx = Math.floor(MAP_W / 2), cy = Math.floor(MAP_H / 2);
+            player.x = (cx + 0.5) * TILE_SIZE;
+            player.y = (cy + 2.5) * TILE_SIZE;
+            player.hp = player.maxHp;
+            player.iFrames = 1.5;
+            player.knockVx = 0; player.knockVy = 0;
+            spawnParticles(player.x, player.y, '#22d3ee', 16);
+            showToast('Respawned at the Core!');
+            updateHUD();
+        }
+
+        function defeatBoss() {
+            const bx = boss.x, by = boss.y;
+            boss = null;
+            bossHud.classList.add('hidden');
+            bossShieldBadge.classList.add('hidden');
+            hudCompass.classList.add('hidden');
+            inventory.crowns++;
+            inventory.gel += 12;
+            inventory.ore += 8;
+            SFX.victory();
+            spawnParticles(bx, by, '#34d399', 36, 1.8);
+            spawnParticles(bx, by, '#facc15', 24, 1.6);
+            spawnDropText(bx, by - 24, '+12 Gel  +8 Ore', '#facc15');
+            spawnDropText(bx, by - 44, '👑 CROWN TROPHY!', '#fde047');
+            camera.shake = 10;
+            updateHUD();
+            showToast('🎉 VICTORY! King Slime Defeated! (+👑 Crown)', 3500);
+        }
+
+        // ============================================================
+        // Boss AI, 10% HP Minion Shield & Slam Jump Attack
+        // ============================================================
+        function updateBoss(dt) {
+            if (!boss) {
+                bossHud.classList.add('hidden');
+                bossShieldBadge.classList.add('hidden');
+                hudCompass.classList.add('hidden');
+                return;
+            }
+
+            const shielded = hasBossMinionsAlive();
+            const dx = boss.x - player.x;
+            const dy = boss.y - player.y;
+            const distPx = Math.hypot(dx, dy);
+            const distTiles = Math.round(distPx / TILE_SIZE);
+            const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+            hudCompass.classList.remove('hidden');
+            compassArrow.style.transform = `rotate(${angleDeg}deg)`;
+            compassDist.textContent = `BOSS: ${distTiles}t`;
+
+            if (distTiles <= 10) {
+                bossHud.classList.remove('hidden');
+                const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+                bossHpBar.style.width = `${pct}%`;
+                bossHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+                if (shielded) bossShieldBadge.classList.remove('hidden');
+                else bossShieldBadge.classList.add('hidden');
+            } else {
+                bossHud.classList.add('hidden');
+            }
+
+            boss.bouncePhase += dt * 4.5;
+            if (boss.flashTimer > 0) boss.flashTimer = Math.max(0, boss.flashTimer - dt);
+
+            if (Math.abs(boss.knockVx) > 1 || Math.abs(boss.knockVy) > 1) {
+                moveEntityWithCollision(boss, boss.knockVx * dt, boss.knockVy * dt);
+                boss.knockVx *= Math.pow(0.001, dt);
+                boss.knockVy *= Math.pow(0.001, dt);
+            }
+
+            if (distTiles > 12) return;
+
+            if (boss.state === 'hop') {
+                boss.stateTimer -= dt;
+                const a = Math.atan2(player.y - boss.y, player.x - boss.x);
+                const speed = 58 + Math.max(0, Math.sin(boss.bouncePhase)) * 28;
+                moveEntityWithCollision(boss, Math.cos(a) * speed * dt, Math.sin(a) * speed * dt);
+
+                if (distPx < player.radius + boss.radius) {
+                    damagePlayer(18, boss.x, boss.y, 280);
+                }
+
+                if (boss.stateTimer <= 0) {
+                    boss.state = 'telegraph';
+                    boss.stateTimer = 1.0;
+                    boss.targetX = player.x;
+                    boss.targetY = player.y;
+                    boss.startX = boss.x;
+                    boss.startY = boss.y;
+                }
+            } else if (boss.state === 'telegraph') {
+                boss.stateTimer -= dt;
+                if (boss.stateTimer <= 0) {
+                    boss.state = 'jump';
+                    boss.jumpProgress = 0;
+                }
+            } else if (boss.state === 'jump') {
+                boss.jumpProgress += dt * 1.9;
+                const t = Math.min(1, boss.jumpProgress);
+                boss.x = boss.startX + (boss.targetX - boss.startX) * t;
+                boss.y = boss.startY + (boss.targetY - boss.startY) * t;
+                boss.jumpHeight = Math.sin(t * Math.PI) * 95;
+
+                if (t >= 1) {
+                    boss.jumpHeight = 0;
+                    boss.state = 'hop';
+                    boss.stateTimer = 2.6;
+                    SFX.bossSlam();
+                    camera.shake = Math.max(camera.shake, 9);
+                    shockwaves.push({ x: boss.x, y: boss.y, r: 10, maxR: 110, life: 0.45, maxLife: 0.45 });
+                    spawnParticles(boss.x, boss.y, '#34d399', 26, 1.5);
+                    if (Math.hypot(player.x - boss.x, player.y - boss.y) < 105) {
+                        damagePlayer(24, boss.x, boss.y, 340);
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // Main Update Loop (with try/catch guard)
+        // ============================================================
+        function update(dt) {
+            try {
+                globalTime += dt;
+                if (player.iFrames > 0) player.iFrames = Math.max(0, player.iFrames - dt);
+                if (player.attackCooldown > 0) player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+                if (mineSfxCooldown > 0) mineSfxCooldown = Math.max(0, mineSfxCooldown - dt);
+                if (mineWarnCooldown > 0) mineWarnCooldown = Math.max(0, mineWarnCooldown - dt);
+
+                let mx = 0, my = 0;
+                if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+                if (joystick.active && (Math.abs(joystick.dx) > 0.08 || Math.abs(joystick.dy) > 0.08)) {
+                    mx = joystick.dx; my = joystick.dy;
+                }
+
+                const mag = Math.hypot(mx, my);
+                if (mag > 0.01) {
+                    if (mag > 1) { mx /= mag; my /= mag; }
+                    player.dir.x = mx / Math.max(0.01, Math.hypot(mx, my));
+                    player.dir.y = my / Math.max(0.01, Math.hypot(mx, my));
+                    player.walkTime += dt * 10;
+                    moveEntityWithCollision(player, mx * player.speed * dt, my * player.speed * dt);
+                } else {
+                    player.walkTime = 0;
+                }
+
+                if (Math.abs(player.knockVx) > 1 || Math.abs(player.knockVy) > 1) {
+                    moveEntityWithCollision(player, player.knockVx * dt, player.knockVy * dt);
+                    player.knockVx *= Math.pow(0.001, dt);
+                    player.knockVy *= Math.pow(0.001, dt);
+                }
+
+                camera.x += (player.x - camera.x) * Math.min(1, dt * 8);
+                camera.y += (player.y - camera.y) * Math.min(1, dt * 8);
+                if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 18);
+
+                mouse.worldX = mouse.screenX + camera.x - canvas.width / 2;
+                mouse.worldY = mouse.screenY + camera.y - canvas.height / 2;
+                mouse.tileX = Math.floor(mouse.worldX / TILE_SIZE);
+                mouse.tileY = Math.floor(mouse.worldY / TILE_SIZE);
+
+                const target = getActiveMiningTarget();
+                const enemyTarget = findAttackableEnemy();
+                const isMiningInput = mouse.leftDown || touchMine.canvasActive || touchMine.buttonHeld;
+                const pick = PICKAXES[player.pickaxeTier];
+
+                if (isMiningInput && enemyTarget) {
+                    player.swingTime += dt * 18;
+                    if (player.attackCooldown <= 0) {
+                        player.attackCooldown = ATTACK_COOLDOWN;
+                        const ent = enemyTarget.ent;
+
+                        // Check if attacking a shielded King Slime
+                        if (enemyTarget.kind === 'boss' && hasBossMinionsAlive()) {
+                            SFX.mineReject();
+                            spawnDropText(ent.x, ent.y - 36, 'SHIELDED! Kill minions!', '#67e8f9');
+                            camera.shake = Math.max(camera.shake, 2);
+                        } else {
+                            ent.hp -= pick.damage;
+                            ent.flashTimer = 0.14;
+                            const a = Math.atan2(ent.y - player.y, ent.x - player.x);
+                            const kb = enemyTarget.kind === 'boss' ? 95 : 260;
+                            ent.knockVx = Math.cos(a) * kb;
+                            ent.knockVy = Math.sin(a) * kb;
+                            SFX.slimeHit();
+                            spawnParticles(ent.x, ent.y, '#34d399', 7);
+                            spawnDropText(ent.x, ent.y - (enemyTarget.kind === 'boss' ? 32 : 16), `-${pick.damage}`, '#fef08a');
+                            camera.shake = Math.max(camera.shake, 3);
+
+                            if (enemyTarget.kind === 'boss' && ent.hp > 0) {
+                                const hpPct = (ent.hp / ent.maxHp) * 100;
+                                if (ent.nextSpawnHpPct >= 10 && hpPct <= ent.nextSpawnHpPct) {
+                                    ent.nextSpawnHpPct -= 10;
+                                    spawnBossMinions();
+                                }
+                            }
+
+                            if (ent.hp <= 0) {
+                                if (enemyTarget.kind === 'boss') {
+                                    defeatBoss();
+                                } else {
+                                    const wasMinion = ent.isBossMinion === true;
+                                    slimes.splice(slimes.indexOf(ent), 1);
+                                    const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
+                                    inventory.gel += gel;
+                                    SFX.slimeDefeat();
+                                    spawnParticles(ent.x, ent.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
+                                    spawnDropText(ent.x, ent.y - 10, `+${gel} Slime Gel`, '#34d399');
+                                    updateHUD();
+                                    if (wasMinion && boss && !hasBossMinionsAlive()) {
+                                        showToast('Boss Shield Broken!');
+                                        spawnDropText(boss.x, boss.y - 44, 'SHIELD BROKEN!', '#fde047');
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (isMiningInput && target) {
+                    const tx = target.x, ty = target.y;
+                    const type = map[ty][tx], data = TILE_DATA[type];
+                    if (!canMineTile(type)) {
+                        player.swingTime = 0;
+                        if (mineWarnCooldown <= 0) {
+                            mineWarnCooldown = 0.65;
+                            SFX.mineReject();
+                            spawnDropText((tx + 0.5) * TILE_SIZE, (ty + 0.5) * TILE_SIZE, 'Pickaxe terlalu lemah!', '#f87171');
+                            camera.shake = Math.max(camera.shake, 1.5);
+                        }
+                    } else {
+                        const tierPenalty = (data.tier === pick.tier + 1) ? 0.4 : 1.0;
+                        player.swingTime += dt * (tierPenalty < 1 ? 10 : 14);
+                        tileHP[ty][tx] -= (95 * pick.speedMult * tierPenalty) * dt;
+                        if (mineSfxCooldown <= 0) {
+                            mineSfxCooldown = tierPenalty < 1 ? 0.22 : 0.16;
+                            SFX.mineHit();
+                        }
+                        if (Math.random() < dt * 14) {
+                            spawnParticles((tx + 0.5) * TILE_SIZE, (ty + 0.5) * TILE_SIZE, data.oreColor || data.topColor, 2);
+                            camera.shake = Math.max(camera.shake, 1.8);
+                        }
+                        if (tileHP[ty][tx] <= 0) {
+                            const cx = (tx + 0.5) * TILE_SIZE, cy = (ty + 0.5) * TILE_SIZE;
+                            if (type === TILE.DIRT || type === TILE.CLAY_WALL) {
+                                inventory.dirt++;
+                                spawnDropText(cx, cy, type === TILE.CLAY_WALL ? '+1 Clay' : '+1 Dirt', '#d6a27e');
+                            } else if (type === TILE.STONE) {
+                                inventory.stone++;
+                                spawnDropText(cx, cy, '+1 Stone', '#cbd5e1');
+                            } else if (type === TILE.COPPER || type === TILE.GOLD || type === TILE.CRYSTAL) {
+                                inventory.ore++;
+                                const label = type === TILE.CRYSTAL ? '+1 Crystal Ore' : (type === TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore');
+                                spawnDropText(cx, cy, label, type === TILE.CRYSTAL ? '#38bdf8' : '#facc15');
+                            }
+                            SFX.mineBreak();
+                            spawnParticles(cx, cy, data.oreColor || data.topColor, 14);
+                            const floorType = Math.hypot(tx - Math.floor(MAP_W / 2), ty - Math.floor(MAP_H / 2)) > BIOME2_RADIUS
+                                ? TILE.CLAY_FLOOR : TILE.FLOOR;
+                            setTile(tx, ty, floorType);
+                            camera.shake = 4.2;
+                            updateHUD();
+                        }
+                    }
+                } else {
+                    player.swingTime = 0;
+                }
+
+                for (const s of slimes) {
+                    s.bouncePhase += dt * (s.isBossMinion ? 8 : 6);
+                    if (s.flashTimer > 0) s.flashTimer = Math.max(0, s.flashTimer - dt);
+                    const d = Math.hypot(player.x - s.x, player.y - s.y);
+                    let svx = 0, svy = 0;
+                    const chaseRange = s.isBossMinion ? TILE_SIZE * 14 : TILE_SIZE * 6;
+                    const moveSpeed = s.isBossMinion ? 86 : 62;
+                    if (d < chaseRange) {
+                        const a = Math.atan2(player.y - s.y, player.x - s.x);
+                        svx = Math.cos(a) * moveSpeed; svy = Math.sin(a) * moveSpeed;
+                    } else {
+                        s.wanderTimer -= dt;
+                        if (s.wanderTimer <= 0) { s.wanderAngle = Math.random() * Math.PI * 2; s.wanderTimer = 1.5 + Math.random() * 2.5; }
+                        svx = Math.cos(s.wanderAngle) * 26; svy = Math.sin(s.wanderAngle) * 26;
+                    }
+                    moveEntityWithCollision(s, (svx + s.knockVx) * dt, (svy + s.knockVy) * dt);
+                    s.knockVx *= Math.pow(0.001, dt); s.knockVy *= Math.pow(0.001, dt);
+
+                    if (d < player.radius + s.radius + 2) {
+                        damagePlayer(s.isBossMinion ? 10 : 14, s.x, s.y, 240);
+                    }
+                }
+
+                updateBoss(dt);
+
+                for (let i = shockwaves.length - 1; i >= 0; i--) {
+                    const sw = shockwaves[i];
+                    sw.life -= dt;
+                    sw.r = sw.maxR * (1 - sw.life / sw.maxLife);
+                    if (sw.life <= 0) shockwaves.splice(i, 1);
+                }
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 180 * dt; p.life -= dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+                for (let i = floatingDrops.length - 1; i >= 0; i--) {
+                    const f = floatingDrops[i];
+                    f.y -= 28 * dt; f.life -= dt;
+                    if (f.life <= 0) floatingDrops.splice(i, 1);
+                }
+            } catch (err) {
+                console.error('Update error:', err);
+            }
+        }
+
+        // ============================================================
+        // Main Draw Loop (with try/catch guard)
+        // ============================================================
+        function draw() {
+            try {
+                ctx.fillStyle = '#120d0a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const sx = (Math.random() - 0.5) * camera.shake;
+                const sy = (Math.random() - 0.5) * camera.shake;
+                const offsetX = Math.floor(canvas.width / 2 - camera.x + sx);
+                const offsetY = Math.floor(canvas.height / 2 - camera.y + sy);
+
+                const startX = Math.max(0, Math.floor(-offsetX / TILE_SIZE) - 1);
+                const endX = Math.min(MAP_W - 1, Math.ceil((canvas.width - offsetX) / TILE_SIZE) + 1);
+                const startY = Math.max(0, Math.floor(-offsetY / TILE_SIZE) - 1);
+                const endY = Math.min(MAP_H - 1, Math.ceil((canvas.height - offsetY) / TILE_SIZE) + 1);
+
+                for (let y = startY; y <= endY; y++) {
+                    for (let x = startX; x <= endX; x++) {
+                        const t = map[y][x], d = TILE_DATA[t];
+                        const px = x * TILE_SIZE + offsetX, py = y * TILE_SIZE + offsetY;
+                        if (t === TILE.FLOOR) {
+                            ctx.fillStyle = (x + y) % 2 === 0 ? '#3a2c22' : '#35281f';
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                            if (tileSeed[y][x] > 0.85) {
+                                ctx.fillStyle = '#4a382b';
+                                ctx.fillRect(px + 12, py + 16, 4, 4);
+                            }
+                        } else if (t === TILE.CLAY_FLOOR) {
+                            ctx.fillStyle = (x + y) % 2 === 0 ? '#5c3128' : '#532c24';
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                            if (Math.hypot(x - arenaCenter.x, y - arenaCenter.y) < 5.2 && tileSeed[y][x] > 0.72) {
+                                ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+                                ctx.beginPath();
+                                ctx.ellipse(px + 20, py + 22, 12, 7, 0, 0, Math.PI * 2);
+                                ctx.fill();
+                            } else if (tileSeed[y][x] > 0.86) {
+                                ctx.fillStyle = '#753f34';
+                                ctx.fillRect(px + 14, py + 12, 5, 4);
+                            }
+                        } else if (t === TILE.CORE) {
+                            ctx.fillStyle = '#0e7490';
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                            const pulse = Math.sin(globalTime * 3.5) * 3;
+                            ctx.fillStyle = '#22d3ee';
+                            ctx.fillRect(px + 8 - pulse * 0.3, py + 8 - pulse * 0.3, 24 + pulse * 0.6, 24 + pulse * 0.6);
+                            ctx.fillStyle = '#cffafe';
+                            ctx.fillRect(px + 14, py + 14, 12, 12);
+                        } else {
+                            ctx.fillStyle = d.frontColor;
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                            ctx.fillStyle = d.topColor;
+                            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE - 8);
+                            if (d.oreColor) {
+                                ctx.fillStyle = d.oreColor;
+                                ctx.fillRect(px + 8, py + 8, 8, 8);
+                                ctx.fillRect(px + 22, py + 16, 7, 7);
+                                ctx.fillRect(px + 14, py + 20, 5, 5);
+                            }
+                            const ratio = tileHP[y][x] / d.hp;
+                            if (ratio < 0.98) {
+                                ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+                                ctx.lineWidth = 2;
+                                ctx.beginPath();
+                                ctx.moveTo(px + 8, py + 6);
+                                ctx.lineTo(px + 20, py + 18);
+                                if (ratio < 0.6) ctx.lineTo(px + 32, py + 12);
+                                if (ratio < 0.35) { ctx.moveTo(px + 20, py + 18); ctx.lineTo(px + 12, py + 32); }
+                                ctx.stroke();
+                            }
+                        }
+                    }
+                }
+
+                // Highlight mining target
+                const target = getActiveMiningTarget();
+                if (target) {
+                    const targetType = map[target.y][target.x];
+                    const pTier = PICKAXES[player.pickaxeTier]?.tier ?? 0;
+                    const tTier = TILE_DATA[targetType]?.tier ?? 0;
+                    if (tTier > pTier + 1) {
+                        ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)'; // Red: too weak
+                    } else if (tTier === pTier + 1) {
+                        ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';  // Orange: slower (+1 tier)
+                    } else {
+                        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)'; // Yellow: normal speed
+                    }
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(target.x * TILE_SIZE + offsetX + 1, target.y * TILE_SIZE + offsetY + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+                }
+
+                if (boss && (boss.state === 'telegraph' || boss.state === 'jump')) {
+                    const tx = boss.targetX + offsetX;
+                    const ty = boss.targetY + offsetY;
+                    const pulse = 0.75 + Math.sin(globalTime * 18) * 0.25;
+                    ctx.fillStyle = `rgba(244, 63, 94, ${0.18 * pulse})`;
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, 98, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = `rgba(251, 113, 133, ${0.9 * pulse})`;
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([8, 6]);
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, 98, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                for (const sw of shockwaves) {
+                    ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, sw.life / sw.maxLife)})`;
+                    ctx.lineWidth = 6 * (sw.life / sw.maxLife);
+                    ctx.beginPath();
+                    ctx.arc(sw.x + offsetX, sw.y + offsetY, sw.r, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                for (const t of torches) {
+                    const tx = Math.floor(t.x + offsetX), ty = Math.floor(t.y + offsetY);
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(tx - 3, ty - 4, 6, 12);
+                    const f = Math.sin(globalTime * 12 + t.phase) * 1.5;
+                    ctx.fillStyle = '#fb923c';
+                    ctx.fillRect(tx - 4, ty - 11 + f * 0.5, 8, 8);
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(tx - 2, ty - 9 + f * 0.5, 4, 4);
+                }
+
+                for (const s of slimes) {
+                    const sxp = Math.floor(s.x + offsetX), syp = Math.floor(s.y + offsetY);
+                    const sq = Math.sin(s.bouncePhase) * 2.5;
+                    const baseW = s.isBossMinion ? 18 : 22;
+                    const baseH = s.isBossMinion ? 13 : 16;
+                    const w = baseW + sq, h = baseH - sq * 0.7;
+                    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+                    ctx.beginPath(); ctx.ellipse(sxp, syp + 8, s.isBossMinion ? 10 : 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#34d399' : '#10b981');
+                    ctx.fillRect(sxp - w / 2, syp + 6 - h, w, h);
+                    ctx.fillStyle = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#a7f3d0' : '#34d399');
+                    ctx.fillRect(sxp - w / 2 + 2, syp + 6 - h - 2, w - 4, 4);
+                    if (s.isBossMinion && s.flashTimer <= 0) {
+                        // Tiny golden crown dot to distinguish boss minions
+                        ctx.fillStyle = '#facc15';
+                        ctx.fillRect(sxp - 4, syp + 6 - h - 6, 8, 4);
+                        ctx.fillStyle = '#fef08a';
+                        ctx.fillRect(sxp - 1, syp + 6 - h - 8, 2, 2);
+                    }
+                    if (s.flashTimer <= 0) {
+                        ctx.fillStyle = '#064e3b';
+                        ctx.fillRect(sxp - 4, syp - 2, 3, 4);
+                        ctx.fillRect(sxp + 2, syp - 2, 3, 4);
+                    }
+                    if (s.hp < s.maxHp) {
+                        ctx.fillStyle = '#1c1917'; ctx.fillRect(sxp - 12, syp - h - 10, 24, 4);
+                        ctx.fillStyle = '#f43f5e'; ctx.fillRect(sxp - 11, syp - h - 9, 22 * Math.max(0, s.hp / s.maxHp), 2);
+                    }
+                }
+
+                if (boss) {
+                    const bx = Math.floor(boss.x + offsetX);
+                    const byGround = Math.floor(boss.y + offsetY);
+                    const by = byGround - Math.floor(boss.jumpHeight);
+                    const sq = boss.state === 'telegraph' ? 10 : Math.sin(boss.bouncePhase) * 5;
+                    const w = 56 + sq, h = 42 - sq * 0.6;
+
+                    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                    ctx.beginPath();
+                    ctx.ellipse(bx, byGround + 16, Math.max(16, 30 - boss.jumpHeight * 0.16), 11, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = boss.flashTimer > 0 ? '#ffffff' : '#059669';
+                    ctx.fillRect(bx - w / 2, by + 16 - h, w, h);
+                    ctx.fillStyle = boss.flashTimer > 0 ? '#ffffff' : '#10b981';
+                    ctx.fillRect(bx - w / 2 + 4, by + 16 - h - 5, w - 8, h - 6);
+                    ctx.fillStyle = boss.flashTimer > 0 ? '#ffffff' : '#6ee7b7';
+                    ctx.fillRect(bx - w / 2 + 8, by + 16 - h - 3, 14, 6);
+
+                    if (boss.flashTimer <= 0) {
+                        ctx.fillStyle = '#fef08a';
+                        ctx.fillRect(bx - 13, by - 4, 8, 9);
+                        ctx.fillRect(bx + 5, by - 4, 8, 9);
+                        ctx.fillStyle = '#f43f5e';
+                        ctx.fillRect(bx - 11, by - 1, 4, 4);
+                        ctx.fillRect(bx + 7, by - 1, 4, 4);
+                    }
+
+                    const crownY = by + 16 - h - 18;
+                    ctx.fillStyle = '#eab308';
+                    ctx.fillRect(bx - 16, crownY + 8, 32, 8);
+                    ctx.fillRect(bx - 16, crownY, 7, 10);
+                    ctx.fillRect(bx - 4, crownY - 3, 8, 13);
+                    ctx.fillRect(bx + 9, crownY, 7, 10);
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(bx - 2, crownY + 3, 4, 4);
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.fillRect(bx - 13, crownY + 10, 4, 4);
+                    ctx.fillRect(bx + 9, crownY + 10, 4, 4);
+
+                    // Glowing cyan/emerald barrier ring while minions are alive
+                    if (hasBossMinionsAlive()) {
+                        const shieldPulse = 0.75 + Math.sin(globalTime * 10) * 0.25;
+                        ctx.save();
+                        ctx.strokeStyle = `rgba(34, 211, 238, ${shieldPulse})`;
+                        ctx.fillStyle = `rgba(52, 211, 153, ${0.14 * shieldPulse})`;
+                        ctx.lineWidth = 4;
+                        ctx.beginPath();
+                        ctx.arc(bx, by - 4, 44 + Math.sin(globalTime * 6) * 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+
+                if (player.iFrames > 0 && Math.floor(globalTime * 16) % 2 === 0) ctx.globalAlpha = 0.55;
+                const pxp = Math.floor(player.x + offsetX), pyp = Math.floor(player.y + offsetY);
+                const bob = Math.abs(Math.sin(player.walkTime)) * 3;
+                ctx.fillStyle = 'rgba(0,0,0,0.4)';
+                ctx.beginPath(); ctx.ellipse(pxp, pyp + 10, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#3b82f6'; ctx.fillRect(pxp - 8, pyp - bob - 4, 16, 13);
+                ctx.fillStyle = '#78350f'; ctx.fillRect(pxp - 8, pyp - bob + 4, 16, 3);
+                ctx.fillStyle = '#fde68a'; ctx.fillRect(pxp - 7, pyp - bob - 15, 14, 11);
+                ctx.fillStyle = '#1e293b'; ctx.fillRect(pxp - 4, pyp - bob - 10, 2, 3); ctx.fillRect(pxp + 2, pyp - bob - 10, 2, 3);
+                ctx.fillStyle = '#f59e0b'; ctx.fillRect(pxp - 9, pyp - bob - 20, 18, 7);
+                ctx.fillStyle = '#fbbf24'; ctx.fillRect(pxp - 7, pyp - bob - 22, 14, 3);
+                ctx.fillStyle = '#fef9c3'; ctx.fillRect(pxp - 3, pyp - bob - 19, 6, 4);
+                const isMiningInput = mouse.leftDown || touchMine.canvasActive || touchMine.buttonHeld;
+                if (isMiningInput && (getActiveMiningTarget() || findAttackableEnemy())) {
+                    ctx.save();
+                    ctx.translate(pxp + 8, pyp - bob);
+                    ctx.rotate(Math.sin(player.swingTime) * 0.8 + 0.5);
+                    ctx.fillStyle = '#92400e'; ctx.fillRect(0, -2, 14, 3);
+                    const pickColors = {
+                        wood: '#d6a27e',
+                        stone: '#cbd5e1',
+                        copper: '#f59e0b',
+                        gold: '#facc15',
+                        crystal: '#38bdf8'
+                    };
+                    ctx.fillStyle = pickColors[player.pickaxeTier] || '#d6a27e';
+                    ctx.fillRect(11, -7, 4, 12);
+                    ctx.restore();
+                }
+                ctx.globalAlpha = 1;
+
+                for (const p of particles) {
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x + offsetX - p.size / 2, p.y + offsetY - p.size / 2, p.size, p.size);
+                }
+                ctx.globalAlpha = 1;
+
+                lightCtx.globalCompositeOperation = 'source-over';
+                lightCtx.clearRect(0, 0, lightCanvas.width, lightCanvas.height);
+                lightCtx.fillStyle = 'rgba(12, 8, 6, 0.42)';
+                lightCtx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
+                lightCtx.globalCompositeOperation = 'destination-out';
+
+                const punchLight = (wx, wy, r) => {
+                    const lx = wx + offsetX, ly = wy + offsetY;
+                    const g = lightCtx.createRadialGradient(lx, ly, r * 0.1, lx, ly, r);
+                    g.addColorStop(0, 'rgba(0,0,0,1)');
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    lightCtx.fillStyle = g;
+                    lightCtx.beginPath(); lightCtx.arc(lx, ly, r, 0, Math.PI * 2); lightCtx.fill();
+                };
+
+                punchLight(player.x, player.y, 260 + Math.sin(globalTime * 4) * 8);
+                const cxW = (Math.floor(MAP_W / 2) + 0.5) * TILE_SIZE;
+                const cyW = (Math.floor(MAP_H / 2) + 0.5) * TILE_SIZE;
+                punchLight(cxW, cyW, 300);
+                for (const t of torches) punchLight(t.x, t.y, 200 + Math.sin(globalTime * 10 + t.phase) * 8);
+                if (boss) punchLight(boss.x, boss.y, 210);
+                ctx.drawImage(lightCanvas, 0, 0);
+
+                ctx.font = 'bold 12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                for (const f of floatingDrops) {
+                    ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(f.text, f.x + offsetX + 1, f.y + offsetY + 1);
+                    ctx.fillStyle = f.color;
+                    ctx.fillText(f.text, f.x + offsetX, f.y + offsetY);
+                }
+                ctx.globalAlpha = 1;
+            } catch (err) {
+                console.error('Draw error:', err);
+            }
+        }
+
+        let lastTime = 0;
+        function gameLoop(ts) {
+            if (canvas.width <= 0 || canvas.height <= 0) {
+                resizeCanvas();
+            }
+            const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0);
+            lastTime = ts;
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Expose state helpers for Cloud Save/Load module
+        window.__GAME_BRIDGE__ = {
+            getSavePayload() {
+                // Compress 60x60 map tiles as a single string of digits (0-8)
+                const mapStr = map.map(row => row.join('')).join('');
+                // Compress tileSeed as compact integer string (0-99)
+                const seedArr = tileSeed.map(row => row.map(v => Math.min(99, Math.floor(v * 100))));
+                return {
+                    version: 1,
+                    savedAt: Date.now(),
+                    inventory: { ...inventory },
+                    player: {
+                        x: Math.round(player.x),
+                        y: Math.round(player.y),
+                        hp: Math.round(player.hp),
+                        maxHp: player.maxHp,
+                        pickaxeTier: player.pickaxeTier
+                    },
+                    torches: torches.map(t => ({
+                        x: Math.round(t.x),
+                        y: Math.round(t.y),
+                        phase: Number(t.phase.toFixed(2))
+                    })),
+                    arenaCenter: { ...arenaCenter },
+                    mapW: MAP_W,
+                    mapH: MAP_H,
+                    mapData: mapStr,
+                    tileSeedData: JSON.stringify(seedArr),
+                    boss: boss ? {
+                        alive: true,
+                        x: Math.round(boss.x),
+                        y: Math.round(boss.y),
+                        hp: Math.round(boss.hp),
+                        maxHp: boss.maxHp,
+                        nextSpawnHpPct: boss.nextSpawnHpPct
+                    } : { alive: false }
+                };
+            },
+            applySavePayload(data) {
+                if (!data || !data.mapData || data.mapData.length !== MAP_W * MAP_H) return false;
+                try {
+                    // Restore map & tileHP
+                    map = [];
+                    tileHP = [];
+                    tileSeed = [];
+                    const parsedSeed = data.tileSeedData ? JSON.parse(data.tileSeedData) : null;
+                    for (let y = 0; y < MAP_H; y++) {
+                        map[y] = [];
+                        tileHP[y] = [];
+                        tileSeed[y] = [];
+                        for (let x = 0; x < MAP_W; x++) {
+                            const t = parseInt(data.mapData[y * MAP_W + x], 10);
+                            const safeT = Number.isNaN(t) ? TILE.DIRT : t;
+                            map[y][x] = safeT;
+                            tileHP[y][x] = TILE_DATA[safeT] ? TILE_DATA[safeT].hp : 45;
+                            tileSeed[y][x] = (parsedSeed && parsedSeed[y] && typeof parsedSeed[y][x] === 'number')
+                                ? parsedSeed[y][x] / 100 : Math.random();
+                        }
+                    }
+
+                    // Restore inventory
+                    if (data.inventory) {
+                        inventory.dirt = data.inventory.dirt || 0;
+                        inventory.stone = data.inventory.stone || 0;
+                        inventory.ore = data.inventory.ore || 0;
+                        inventory.gel = data.inventory.gel || 0;
+                        inventory.torches = data.inventory.torches ?? 4;
+                        inventory.crowns = data.inventory.crowns || 0;
+                    }
+
+                    // Restore player
+                    if (data.player) {
+                        player.x = data.player.x ?? (MAP_W / 2) * TILE_SIZE;
+                        player.y = data.player.y ?? (MAP_H / 2 + 2) * TILE_SIZE;
+                        player.maxHp = data.player.maxHp || 100;
+                        player.hp = Math.max(1, Math.min(player.maxHp, data.player.hp ?? player.maxHp));
+                        player.pickaxeTier = PICKAXES[data.player.pickaxeTier] ? data.player.pickaxeTier : 'wood';
+                        player.knockVx = 0;
+                        player.knockVy = 0;
+                        player.iFrames = 0;
+                    }
+                    camera.x = player.x;
+                    camera.y = player.y;
+
+                    // Restore torches & arena
+                    torches = Array.isArray(data.torches) ? data.torches : [];
+                    if (data.arenaCenter) arenaCenter = { ...data.arenaCenter };
+
+                    // Clear transient effects
+                    particles = [];
+                    shockwaves = [];
+                    floatingDrops = [];
+                    slimes = [];
+
+                    // Restore boss
+                    if (data.boss && data.boss.alive) {
+                        boss = {
+                            x: data.boss.x ?? (arenaCenter.x + 0.5) * TILE_SIZE,
+                            y: data.boss.y ?? (arenaCenter.y + 0.5) * TILE_SIZE,
+                            hp: data.boss.hp ?? 500,
+                            maxHp: data.boss.maxHp ?? 500,
+                            nextSpawnHpPct: data.boss.nextSpawnHpPct ?? 90,
+                            radius: 28,
+                            state: 'hop',
+                            stateTimer: 2.2,
+                            targetX: data.boss.x ?? (arenaCenter.x + 0.5) * TILE_SIZE,
+                            targetY: data.boss.y ?? (arenaCenter.y + 0.5) * TILE_SIZE,
+                            startX: data.boss.x ?? (arenaCenter.x + 0.5) * TILE_SIZE,
+                            startY: data.boss.y ?? (arenaCenter.y + 0.5) * TILE_SIZE,
+                            jumpProgress: 0,
+                            jumpHeight: 0,
+                            bouncePhase: 0,
+                            flashTimer: 0,
+                            knockVx: 0,
+                            knockVy: 0
+                        };
+                    } else {
+                        boss = null;
+                    }
+
+                    updateHUD();
+                    return true;
+                } catch (err) {
+                    console.error('Apply save error:', err);
+                    return false;
+                }
+            },
+            showToast,
+            setSaveStatus(text) {
+                if (saveStatusEl) saveStatusEl.textContent = text;
+            }
+        };
+
+        function initGame() {
+            resizeCanvas();
+            generateMap();
+            requestAnimationFrame(gameLoop);
+            if (window.initCloudSave) {
+                window.initCloudSave();
+            }
+        }
+
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            initGame();
+        } else {
+            window.addEventListener('DOMContentLoaded', initGame);
+        }
+    </script>
+
+    <!-- Firebase Authentication & Cloud Firestore Save System -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCrXbaWToOew_DH7WDzvg6YGl_wgUoS1CU",
+            authDomain: "core-keeper-save.firebaseapp.com",
+            projectId: "core-keeper-save",
+            storageBucket: "core-keeper-save.firebasestorage.app",
+            messagingSenderId: "884468064810",
+            appId: "1:884468064810:web:614686c75df7786872d953",
+            measurementId: "G-P08ENWE5WF"
+        };
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'core-keeper-save';
+        let autoSaveInterval = null;
+        let isSaving = false;
+
+        async function initFirebase() {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Ready');
+                return !!currentUser;
+            } catch (err) {
+                console.warn('Firebase init failed:', err);
+                window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Error');
+                window.__GAME_BRIDGE__?.showToast('Cloud auth failed! Check Firebase Console.');
+                return false;
+            }
+        }
+
+        function getSaveDocRef() {
+            if (!db || !currentUser) return null;
+            return doc(db, 'artifacts', appId, 'users', currentUser.uid, 'saves', 'main');
+        }
+
+        window.saveGameToCloud = async function (isAuto = false) {
+            if (isSaving || !currentUser || !db) {
+                if (!isAuto && !currentUser) {
+                    window.__GAME_BRIDGE__?.showToast('Cloud not connected!');
+                }
+                return;
+            }
+            const ref = getSaveDocRef();
+            const bridge = window.__GAME_BRIDGE__;
+            if (!ref || !bridge) return;
+
+            isSaving = true;
+            try {
+                bridge.setSaveStatus(isAuto ? 'Auto-saving...' : 'Saving...');
+                const payload = bridge.getSavePayload();
+                await setDoc(ref, payload);
+                const timeStr = new Date(payload.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                bridge.setSaveStatus(`${isAuto ? 'Auto-saved' : 'Saved'} ${timeStr}`);
+                if (!isAuto) bridge.showToast('Saved to cloud!');
+            } catch (err) {
+                console.error('Cloud save error:', err);
+                bridge.setSaveStatus('Save failed');
+                if (!isAuto) bridge.showToast('Save failed! Check Firestore rules.');
+            } finally {
+                isSaving = false;
+            }
+        };
+
+        window.loadGameFromCloud = async function (isStartup = false) {
+            if (!currentUser || !db) {
+                if (!isStartup) window.__GAME_BRIDGE__?.showToast('Cloud not ready!');
+                return false;
+            }
+            const ref = getSaveDocRef();
+            const bridge = window.__GAME_BRIDGE__;
+            if (!ref || !bridge) return false;
+
+            try {
+                const snap = await getDoc(ref);
+                if (snap.exists()) {
+                    const ok = bridge.applySavePayload(snap.data());
+                    if (ok) {
+                        const savedAt = snap.data().savedAt;
+                        const timeStr = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+                        bridge.setSaveStatus(timeStr ? `Loaded ${timeStr}` : 'Cloud: Loaded');
+                        bridge.showToast('Cloud save loaded!');
+                        return true;
+                    }
+                } else if (!isStartup) {
+                    bridge.showToast('No cloud save found!');
+                }
+            } catch (err) {
+                console.error('Cloud load error:', err);
+                bridge.setSaveStatus('Load failed');
+                if (!isStartup) bridge.showToast('Load failed! Check Firestore rules.');
+            }
+            return false;
+        };
+
+        window.initCloudSave = async function () {
+            const ok = await initFirebase();
+            if (!ok) return;
+            await window.loadGameFromCloud(true);
+            if (autoSaveInterval) clearInterval(autoSaveInterval);
+            autoSaveInterval = setInterval(() => {
+                window.saveGameToCloud(true);
+            }, 15000);
+        };
+    </script>
+</body>
+</html>
