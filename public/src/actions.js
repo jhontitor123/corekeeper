@@ -15,6 +15,7 @@ export function installActions(runtime) {
             runtime.btnSceneToggle.classList.remove('hidden');
             runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
             if (runtime.closeBuildingPanel) runtime.closeBuildingPanel();
+            if (window.__TOWN_CHAT__?.setScene) window.__TOWN_CHAT__.setScene('mine');
             runtime.SFX.portal(); runtime.showToast('Entered Solo Mine Instance!');
         } else if (target === 'town' && runtime.mpState.scene !== 'town') {
             if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
@@ -28,6 +29,7 @@ export function installActions(runtime) {
             if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, true, runtime.mpState.status);
             if (runtime.refreshTownStatusUI) runtime.refreshTownStatusUI();
             if (window.saveGameToCloud) window.saveGameToCloud(true, { immediate: true });
+            if (window.__TOWN_CHAT__?.setScene) window.__TOWN_CHAT__.setScene('town');
             runtime.SFX.portal(); runtime.showToast('Entered Town Lobby!');
         }
 

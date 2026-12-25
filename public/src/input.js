@@ -21,9 +21,14 @@ export function installInput(runtime) {
 
     };
 
+    const isTypingInField = (el) => !!(el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
     window.addEventListener('keydown', e => {
         if (runtime.mpState.scene === 'menu') return;
-        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (isTypingInField(document.activeElement) || isTypingInField(e.target)) {
+            Object.keys(runtime.keys).forEach(k => { runtime.keys[k] = false; });
+            return;
+        }
         runtime.keys[e.code] = true;
         if (e.code === 'KeyE' && runtime.mpState.scene === 'town' && runtime.interactWithNearbyBuilding) {
             runtime.interactWithNearbyBuilding();

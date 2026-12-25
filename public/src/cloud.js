@@ -1,5 +1,5 @@
 import { firebaseConfig, NICK_COOLDOWN_MS } from './config.js';
-import { installCloudSync } from './cloud-sync.js';
+import { installCloudSync } from './cloud-sync.js?v=town-chat-1';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
     getAuth, signInAnonymously, signInWithEmailAndPassword,
@@ -7,7 +7,7 @@ import {
     linkWithCredential, signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { getDatabase, ref, set, remove, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+import { getDatabase, ref, set, remove, push, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
 
 
@@ -316,10 +316,11 @@ btnBindSubmit.addEventListener("click", async () => {
 btnLogout.addEventListener("click", async () => {
     try {
         if (autoSaveInterval) clearInterval(autoSaveInterval);
+        window.__TOWN_CHAT__?.stop?.();
         window.leaveTownPresence();
         await signOut(auth);
     } catch (e) {}
     location.reload();
 });
 
-installCloudSync({ getCurrentUser: () => currentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, onValue, onDisconnect });
+installCloudSync({ getCurrentUser: () => currentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, push, onValue, onDisconnect });

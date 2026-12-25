@@ -1,4 +1,4 @@
-export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, onValue, onDisconnect }) {
+export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, push, onValue, onDisconnect }) {
     const SAVE_DEBOUNCE_MS = 1200;
     const HEARTBEAT_MS = 6000;
     let townListenerAttached = false;
@@ -56,6 +56,14 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         return "";
     }
 
+    function wireTownChat() {
+        if (window.__TOWN_CHAT__?.setBackend) {
+            window.__TOWN_CHAT__.setBackend({ rtdb, ref, onValue, push, getCurrentUser });
+        }
+    }
+
+    wireTownChat();
+
     // RTDB Town Presence
     window.initTownMultiplayer = function () {
         if (!rtdb || !getCurrentUser() || townListenerAttached) return;
@@ -64,10 +72,12 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         const myRef = ref(rtdb, `town/${getCurrentUser().uid}`);
         onDisconnect(myRef).remove();
         onValue(townRef, (snap) => window.__GAME_BRIDGE__?.updateTownOthers(snap.val() || {}, getCurrentUser().uid));
+        wireTownChat();
         const p = window.__GAME_BRIDGE__?.getPlayerState();
         if (p && p.scene === "town") {
             window.syncMyTownPos(p.x, p.y, p.name, true);
             startPresenceHeartbeat();
+            window.__TOWN_CHAT__?.start?.();
         }
     };
 

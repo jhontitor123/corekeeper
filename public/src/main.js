@@ -2,13 +2,14 @@ import * as config from './config.js?v=town-buildings-2';
 import { createState } from './state.js?v=town-buildings-2';
 import { SFX } from './audio.js';
 import { installWorld } from './world.js';
-import { installActions } from './actions.js?v=town-buildings-2';
-import { installInput } from './input.js?v=town-buildings-2';
+import { installActions } from './actions.js?v=town-chat-1';
+import { installInput } from './input.js?v=town-chat-1';
 import { getUiRefs, installUi } from './ui.js?v=town-buildings-2';
 import { installTownBuildings } from './townBuildings.js?v=town-buildings-2';
+import { installTownChat } from './townChat.js?v=town-chat-1';
 import { installRender } from './render.js?v=town-buildings-2';
 import { installBridge } from './bridge.js';
-import './cloud.js';
+import './cloud.js?v=town-chat-1';
 
 const canvas = document.getElementById('gameCanvas');
 const lightCanvas = document.createElement('canvas');
@@ -29,6 +30,7 @@ installTownBuildings(runtime);
 installRender(runtime);
 installInput(runtime);
 installUi(runtime);
+installTownChat(runtime);
 installBridge(runtime);
 
 function initGame() {

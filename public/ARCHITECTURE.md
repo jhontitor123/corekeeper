@@ -13,15 +13,16 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 - `src/actions.js` — scene transitions, collision/mining/combat, boss and frame updates.
 - `src/render.js` — canvas resize, town/player/game rendering, animation loop.
 - `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, and shared economy/crafting helpers.
+- `src/townChat.js` — collapsible Town mini chat (`window.__TOWN_CHAT__`), client-side cap of 30 recent messages, 1500ms send cooldown, trimmed/clamped text (120 chars) & name (16 chars), status tag normalization (`Ready`/`Mining`/`AFK`), offline/disconnected fallback, and input focus guards.
 - `src/input.js` — keyboard, mouse, touch, and joystick input.
 - `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, button listeners.
 - `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module.
 - `src/cloud.js` — Firebase auth, login/register/guest, account settings, nickname and bind flows.
-- `src/cloud-sync.js` — Firestore save/load (schema `version: 2` with `savedAt` & `uid`, remote conflict guard, debounced auto-save, `visibilitychange` & portal transition flush) and RTDB town presence (20s stale filter, 6s heartbeat, clamped `name`/`x`/`y`/`status` allowlist: `Ready`, `Mining`, `AFK`, or `''`).
+- `src/cloud-sync.js` — Firestore save/load (schema `version: 2` with `savedAt` & `uid`, remote conflict guard, debounced auto-save, `visibilitychange` & portal transition flush), RTDB town presence (20s stale filter, 6s heartbeat, clamped `name`/`x`/`y`/`status` allowlist: `Ready`, `Mining`, `AFK`, or `''`), and RTDB `townChat` backend wiring (`ref`/`onValue`/`push`).
 - `src/main.js` — creates the runtime, installs modules, starts the game, imports cloud handlers.
 
 ## Stable integration points
 
-Keep the existing IDs in the markup. `src/bridge.js` exposes `getSavePayload`, `applySavePayload`, `showToast`, `enterTownFromAuth`, `setSaveStatus`, `updateTownOthers`, `getPlayerState`, and `setPlayerName` on `window.__GAME_BRIDGE__`. The cloud modules expose `loginAsGuestAndStart`, `initTownMultiplayer`, `syncMyTownPos`, `leaveTownPresence`, `saveGameToCloud`, and `loadGameFromCloud` on `window`.
+Keep the existing IDs in the markup. `src/bridge.js` exposes `getSavePayload`, `applySavePayload`, `showToast`, `enterTownFromAuth`, `setSaveStatus`, `updateTownOthers`, `getPlayerState`, and `setPlayerName` on `window.__GAME_BRIDGE__`. `src/townChat.js` exposes `setBackend`, `start`, `stop`, `setScene`, `setOpen`, `isOpen`, and `getMessages` on `window.__TOWN_CHAT__` backed by RTDB path `townChat` (`{ uid, name, status, text, t }`). The cloud modules expose `loginAsGuestAndStart`, `initTownMultiplayer`, `syncMyTownPos`, `leaveTownPresence`, `saveGameToCloud`, and `loadGameFromCloud` on `window`.
 
 When moving a behavior, update the module that owns it and keep these bridge/global names stable. Firebase imports remain direct browser-module imports; do not add a bundler or alter save payload fields without migration review.
