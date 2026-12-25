@@ -1264,7 +1264,11 @@
     <!-- Firebase Authentication, Cloud Firestore Auto-Save & Realtime Database Town Lobby -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getAuth, signInAnonymously, signInWithEmailAndPassword,
+            createUserWithEmailAndPassword, EmailAuthProvider,
+            linkWithCredential, signOut
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { getDatabase, ref, set, remove, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
@@ -1279,40 +1283,149 @@
             measurementId: "G-P08ENWE5WF"
         };
 
-        let db = null, rtdb = null, auth = null, currentUser = null, authPromise = null;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'core-keeper-save';
-        let autoSaveInterval = null, isSaving = false, townListenerAttached = false, lastRtdbSync = 0;
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const rtdb = getDatabase(app);
+        const auth = getAuth(app);
+        const appId = typeof __app_id !== "undefined" ? __app_id : "core-keeper-save";
 
-        async function initFirebase() {
-            if (authPromise) return authPromise;
-            authPromise = (async () => {
-                try {
-                    const app = initializeApp(firebaseConfig);
-                    db = getFirestore(app); rtdb = getDatabase(app); auth = getAuth(app);
-                    const cred = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
-                        ? await signInWithCustomToken(auth, __initial_auth_token) : await signInAnonymously(auth);
-                    currentUser = cred.user;
-                    window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Ready');
-                    return true;
-                } catch (err) {
-                    console.warn('Firebase init failed:', err);
-                    window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Error');
-                    window.__GAME_BRIDGE__?.showToast('Cloud auth failed! Check Firebase Console.');
-                    return false;
-                }
-            })();
-            return authPromise;
+        let currentUser = null, autoSaveInterval = null, isSaving = false, townListenerAttached = false, lastRtdbSync = 0;
+        let authMode = "login";
+
+        // Elemen UI Auth & Settings
+        const tabLogin = document.getElementById("tab-login");
+        const tabRegister = document.getElementById("tab-register");
+        const authEmail = document.getElementById("auth-email");
+        const authPassword = document.getElementById("auth-password");
+        const authError = document.getElementById("auth-error");
+        const btnAuthSubmit = document.getElementById("btn-auth-submit");
+        const settingsModal = document.getElementById("settings-modal");
+        const btnSettingsToggle = document.getElementById("btn-settings-toggle");
+        const btnSettingsClose = document.getElementById("btn-settings-close");
+        const accountTypeLabel = document.getElementById("account-type-label");
+        const accountEmailLabel = document.getElementById("account-email-label");
+        const bindSection = document.getElementById("bind-section");
+        const bindEmail = document.getElementById("bind-email");
+        const bindPassword = document.getElementById("bind-password");
+        const bindError = document.getElementById("bind-error");
+        const btnBindSubmit = document.getElementById("btn-bind-submit");
+        const btnLogout = document.getElementById("btn-logout");
+
+        function refreshAccountUI() {
+            if (!currentUser) return;
+            const isGuest = currentUser.isAnonymous;
+            accountTypeLabel.textContent = isGuest ? "Status: Guest (Belum Terikat)" : "Status: Akun Terdaftar";
+            accountTypeLabel.className = isGuest ? "font-bold text-amber-300" : "font-bold text-emerald-300";
+            accountEmailLabel.textContent = isGuest ? "Data berisiko hilang jika tidak di-bind" : (currentUser.email || "Terhubung");
+            if (bindSection) bindSection.classList.toggle("hidden", !isGuest);
         }
 
+        function setAuthMode(mode) {
+            authMode = mode;
+            if (authError) authError.classList.add("hidden");
+            if (mode === "login") {
+                tabLogin.className = "py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition";
+                tabRegister.className = "py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition";
+                btnAuthSubmit.textContent = "LOGIN & PLAY";
+            } else {
+                tabRegister.className = "py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition";
+                tabLogin.className = "py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition";
+                btnAuthSubmit.textContent = "REGISTER & PLAY";
+            }
+        }
+
+        tabLogin?.addEventListener("click", () => setAuthMode("login"));
+        tabRegister?.addEventListener("click", () => setAuthMode("register"));
+        btnSettingsToggle?.addEventListener("click", () => { refreshAccountUI(); settingsModal?.classList.remove("hidden"); });
+        btnSettingsClose?.addEventListener("click", () => settingsModal?.classList.add("hidden"));
+
+        async function enterGameAfterAuth() {
+            refreshAccountUI();
+            window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Ready");
+            await window.loadGameFromCloud(true);
+            window.initTownMultiplayer();
+            if (autoSaveInterval) clearInterval(autoSaveInterval);
+            autoSaveInterval = setInterval(() => window.saveGameToCloud(true), 15000);
+        }
+
+        btnAuthSubmit?.addEventListener("click", async () => {
+            const email = authEmail.value.trim();
+            const pass = authPassword.value;
+            authError.classList.add("hidden");
+            if (!email || pass.length < 6) {
+                authError.textContent = "Masukkan email valid & password min 6 karakter.";
+                authError.classList.remove("hidden");
+                return;
+            }
+            try {
+                btnAuthSubmit.disabled = true;
+                const cred = authMode === "login"
+                    ? await signInWithEmailAndPassword(auth, email, pass)
+                    : await createUserWithEmailAndPassword(auth, email, pass);
+                currentUser = cred.user;
+                document.getElementById("main-menu")?.classList.add("hidden");
+                document.getElementById("btn-play")?.click();
+                await enterGameAfterAuth();
+            } catch (err) {
+                authError.textContent = err.code === "auth/email-already-in-use" ? "Email sudah terdaftar."
+                    : err.code === "auth/invalid-credential" ? "Email atau password salah."
+                    : (err.message || "Gagal login/register.");
+                authError.classList.remove("hidden");
+            } finally { btnAuthSubmit.disabled = false; }
+        });
+
+        btnBindSubmit?.addEventListener("click", async () => {
+            if (!currentUser || !currentUser.isAnonymous) return;
+            const email = bindEmail.value.trim();
+            const pass = bindPassword.value;
+            bindError.classList.add("hidden");
+            if (!email || pass.length < 6) {
+                bindError.textContent = "Masukkan email valid & password min 6 karakter.";
+                bindError.classList.remove("hidden");
+                return;
+            }
+            try {
+                btnBindSubmit.disabled = true;
+                const credential = EmailAuthProvider.credential(email, pass);
+                const result = await linkWithCredential(currentUser, credential);
+                currentUser = result.user;
+                refreshAccountUI();
+                await window.saveGameToCloud(false);
+                window.__GAME_BRIDGE__?.showToast("Berhasil bind akun! Data kamu sekarang aman.");
+            } catch (err) {
+                bindError.textContent = err.code === "auth/email-already-in-use" ? "Email sudah dipakai akun lain."
+                    : err.code === "auth/credential-already-in-use" ? "Akun email ini sudah terdaftar."
+                    : (err.message || "Gagal bind akun.");
+                bindError.classList.remove("hidden");
+            } finally { btnBindSubmit.disabled = false; }
+        });
+
+        btnLogout?.addEventListener("click", async () => {
+            if (autoSaveInterval) clearInterval(autoSaveInterval);
+            window.leaveTownPresence();
+            await signOut(auth);
+            location.reload();
+        });
+
         window.initTownMultiplayer = async function () {
-            const ok = await initFirebase();
-            if (!ok || !rtdb || !currentUser || townListenerAttached) return;
+            if (!currentUser) {
+                try {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                    await enterGameAfterAuth();
+                } catch (err) {
+                    console.warn("Guest login failed:", err);
+                    window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Error");
+                    return;
+                }
+            }
+            if (townListenerAttached) return;
             townListenerAttached = true;
-            const townRef = ref(rtdb, 'town'), myRef = ref(rtdb, `town/${currentUser.uid}`);
+            const townRef = ref(rtdb, "town"), myRef = ref(rtdb, `town/${currentUser.uid}`);
             onDisconnect(myRef).remove();
             onValue(townRef, (snap) => window.__GAME_BRIDGE__?.updateTownOthers(snap.val() || {}, currentUser.uid));
             const p = window.__GAME_BRIDGE__?.getPlayerState();
-            if (p && p.scene === 'town') window.syncMyTownPos(p.x, p.y, p.name, true);
+            if (p && p.scene === "town") window.syncMyTownPos(p.x, p.y, p.name, true);
         };
 
         window.syncMyTownPos = function (x, y, name, force = false) {
@@ -1322,7 +1435,7 @@
             lastRtdbSync = now;
             set(ref(rtdb, `town/${currentUser.uid}`), {
                 x: Math.round(x), y: Math.round(y),
-                name: String(name || 'Player').slice(0, 16), t: now
+                name: String(name || "Player").slice(0, 16), t: now
             }).catch(() => {});
         };
 
@@ -1333,7 +1446,7 @@
 
         function getSaveDocRef() {
             if (!db || !currentUser) return null;
-            return doc(db, 'artifacts', appId, 'users', currentUser.uid, 'saves', 'main');
+            return doc(db, "artifacts", appId, "users", currentUser.uid, "saves", "main");
         }
 
         window.saveGameToCloud = async function (isAuto = false) {
@@ -1342,13 +1455,13 @@
             if (!refDoc || !bridge) return;
             isSaving = true;
             try {
-                bridge.setSaveStatus(isAuto ? 'Auto-saving...' : 'Saving...');
+                bridge.setSaveStatus(isAuto ? "Auto-saving..." : "Saving...");
                 const payload = bridge.getSavePayload();
                 await setDoc(refDoc, payload);
-                bridge.setSaveStatus(`Auto-saved ${new Date(payload.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+                bridge.setSaveStatus(`Auto-saved ${new Date(payload.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
             } catch (err) {
-                console.error('Cloud save error:', err);
-                bridge.setSaveStatus('Save failed');
+                console.error("Cloud save error:", err);
+                bridge.setSaveStatus("Save failed");
             } finally { isSaving = false; }
         };
 
@@ -1360,24 +1473,19 @@
                 const snap = await getDoc(refDoc);
                 if (snap.exists() && bridge.applySavePayload(snap.data())) {
                     const sa = snap.data().savedAt;
-                    bridge.setSaveStatus(sa ? `Loaded ${new Date(sa).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Cloud: Loaded');
-                    if (isStartup) bridge.showToast('Cloud save loaded!');
+                    bridge.setSaveStatus(sa ? `Loaded ${new Date(sa).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Cloud: Loaded");
+                    if (isStartup) bridge.showToast("Cloud save loaded!");
                     return true;
                 }
             } catch (err) {
-                console.error('Cloud load error:', err);
-                bridge.setSaveStatus('Load failed');
+                console.error("Cloud load error:", err);
+                bridge.setSaveStatus("Load failed");
             }
             return false;
         };
 
         window.initCloudSave = async function () {
-            if (!(await initFirebase())) return;
-            await window.loadGameFromCloud(true);
-            const p = window.__GAME_BRIDGE__?.getPlayerState();
-            if (p && p.scene === 'town') window.initTownMultiplayer();
-            if (autoSaveInterval) clearInterval(autoSaveInterval);
-            autoSaveInterval = setInterval(() => window.saveGameToCloud(true), 15000);
+            window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Waiting Login");
         };
     </script>
 </body>
