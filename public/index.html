@@ -25,7 +25,7 @@
             height: 100%;
         }
         .pixel-panel {
-            background: rgba(24, 18, 15, 0.88);
+            background: rgba(24, 18, 15, 0.9);
             border: 1px solid rgba(180, 120, 60, 0.45);
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
             backdrop-filter: blur(4px);
@@ -46,33 +46,27 @@
     <!-- Main Game Canvas -->
     <canvas id="gameCanvas"></canvas>
 
-    <!-- Main Menu Overlay -->
-    <!-- Main Menu Overlay -->
+    <!-- Main Menu Overlay (Login / Register / Guest) -->
     <div id="main-menu" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-4" style="background: radial-gradient(circle at center, #241914 0%, #0d0907 100%);">
         <div class="text-center mb-1">
             <h1 class="text-4xl sm:text-5xl font-extrabold tracking-widest text-amber-300 drop-shadow-[0_4px_16px_rgba(251,191,36,0.35)]">CORE KEEPER</h1>
             <p class="text-xs sm:text-sm text-amber-100/70 tracking-wider uppercase mt-1">Town Lobby Multiplayer &amp; Solo Mine Instance</p>
         </div>
-        <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
-            <div>
-                <label for="player-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-amber-200/80 mb-1">Nickname</label>
-                <input id="player-name-input" type="text" maxlength="16" placeholder="Enter nickname..."
-                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-amber-700/60 text-amber-50 text-center font-semibold text-sm focus:outline-none focus:border-amber-400" />
-            </div>
 
+        <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
             <!-- Tabs Login / Register -->
-            <div class="grid grid-cols-2 gap-1 bg-stone-950/60 p-1 rounded-lg border border-stone-700/70">
-                <button id="tab-login" class="py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition">LOGIN</button>
-                <button id="tab-register" class="py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition">REGISTER</button>
+            <div class="grid grid-cols-2 gap-1 bg-stone-950/70 p-1 rounded-lg border border-stone-700/70">
+                <button id="tab-login" type="button" class="py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition">LOGIN</button>
+                <button id="tab-register" type="button" class="py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition">REGISTER</button>
             </div>
 
             <div class="flex flex-col gap-2">
-                <input id="auth-email" type="email" placeholder="Email..."
+                <input id="auth-email" type="email" autocomplete="email" placeholder="Email..."
                     class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-sm focus:outline-none focus:border-amber-400" />
-                <input id="auth-password" type="password" placeholder="Password (min 6 char)..."
+                <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password (min 6 char)..."
                     class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-sm focus:outline-none focus:border-amber-400" />
                 <p id="auth-error" class="hidden text-[11px] text-rose-400 text-center font-semibold"></p>
-                <button id="btn-auth-submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-stone-950 font-extrabold text-sm tracking-widest transition shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
+                <button id="btn-auth-submit" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-stone-950 font-extrabold text-sm tracking-widest transition shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
                     LOGIN &amp; PLAY
                 </button>
             </div>
@@ -83,45 +77,65 @@
                 <div class="h-px flex-1 bg-stone-700"></div>
             </div>
 
-            <button id="btn-play" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/60 text-amber-200 font-bold text-xs tracking-wider transition">
+            <button id="btn-play" type="button" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/60 text-amber-200 font-bold text-xs tracking-wider transition">
                 PLAY AS GUEST
             </button>
-            <button id="btn-menu-mute" class="w-full py-1.5 rounded-lg bg-stone-800/80 border border-stone-600/70 text-amber-200 text-xs font-bold tracking-wider">
+            <button id="btn-menu-mute" type="button" class="w-full py-1.5 rounded-lg bg-stone-800/80 border border-stone-600/70 text-amber-200 text-xs font-bold tracking-wider">
                 🔊 Sound: ON
             </button>
         </div>
-        <p class="text-[11px] text-amber-300/80 text-center max-w-xs">⚠️ Akun Guest bisa kehilangan data jika browser/cache terhapus. Bind akun di menu Settings setelah masuk.</p>
+
+        <p class="text-[11px] text-amber-300/85 text-center max-w-xs leading-snug">
+            ⚠️ Akun <b>Guest</b> berisiko kehilangan data jika browser/cache terhapus. Bind akun ke Email di menu <b>⚙️ Settings</b> setelah masuk.
+        </p>
     </div>
 
-    <!-- Settings & Bind Account Modal -->
+    <!-- Settings & Account Modal (In-Game) -->
     <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
-        <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
+        <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs max-h-[90vh] overflow-y-auto flex flex-col gap-3">
             <div class="flex items-center justify-between border-b border-amber-900/60 pb-2">
                 <span class="text-amber-200 font-bold tracking-wider text-sm">⚙️ SETTINGS &amp; ACCOUNT</span>
-                <button id="btn-settings-close" class="text-stone-400 hover:text-amber-200 text-base leading-none">✕</button>
+                <button id="btn-settings-close" type="button" class="text-stone-400 hover:text-amber-200 text-base leading-none px-1">✕</button>
             </div>
 
+            <!-- Account Status -->
             <div id="account-status-box" class="rounded-lg p-2.5 text-xs bg-stone-900/80 border border-stone-700">
                 <div class="font-bold text-amber-300" id="account-type-label">Status: Guest</div>
                 <div class="text-[11px] text-stone-300 mt-0.5" id="account-email-label">Belum terhubung ke email</div>
             </div>
 
+            <!-- Ganti Nickname (In-Game Only, 30-day limit for Registered Accounts) -->
+            <div id="settings-nick-section" class="rounded-lg p-2.5 bg-stone-900/80 border border-stone-700 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold text-amber-200 uppercase tracking-wider">Ganti Nickname</span>
+                    <span id="nick-cooldown-label" class="text-[10px] text-stone-400 font-semibold">Guest: bebas</span>
+                </div>
+                <div class="flex gap-1.5">
+                    <input id="settings-nickname" type="text" maxlength="16" placeholder="Nickname baru..."
+                        class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-stone-600 text-amber-50 text-xs focus:outline-none focus:border-amber-400" />
+                    <button id="btn-save-nickname" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs whitespace-nowrap">
+                        SIMPAN
+                    </button>
+                </div>
+                <p id="nick-status-msg" class="hidden text-[11px] font-semibold leading-snug"></p>
+            </div>
+
             <!-- Warning + Bind Form (khusus Guest) -->
-            <div id="bind-section" class="flex flex-col gap-2">
-                <div class="rounded-lg p-2 bg-rose-950/70 border border-rose-500/60 text-[11px] text-rose-200 leading-snug">
-                    ⚠️ <b>Peringatan:</b> Kamu sedang bermain sebagai Guest. Jika tidak di-<b>bind</b> ke Email, data game kamu bisa hilang permanen saat ganti HP atau hapus cache!
+            <div id="bind-section" class="hidden flex flex-col gap-2 rounded-lg p-2.5 bg-rose-950/40 border border-rose-500/50">
+                <div class="text-[11px] text-rose-200 leading-snug">
+                    ⚠️ <b>Peringatan:</b> Kamu bermain sebagai Guest. Jika tidak di-<b>bind</b> ke Email, data game kamu bisa hilang permanen saat ganti HP atau hapus cache!
                 </div>
                 <input id="bind-email" type="email" placeholder="Email baru untuk bind..."
                     class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-xs focus:outline-none focus:border-amber-400" />
                 <input id="bind-password" type="password" placeholder="Password (min 6 char)..."
                     class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-xs focus:outline-none focus:border-amber-400" />
                 <p id="bind-error" class="hidden text-[11px] text-rose-400 font-semibold"></p>
-                <button id="btn-bind-submit" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-xs tracking-wider">
+                <button id="btn-bind-submit" type="button" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-xs tracking-wider">
                     BIND ACCOUNT
                 </button>
             </div>
 
-            <button id="btn-logout" class="w-full py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs tracking-wider">
+            <button id="btn-logout" type="button" class="w-full py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs tracking-wider">
                 LOGOUT
             </button>
         </div>
@@ -197,20 +211,20 @@
 
     <!-- Top-Right Action Buttons -->
     <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 max-w-[60vw] sm:max-w-none">
-        <span id="save-status" class="hidden sm:inline-block pixel-panel rounded-md px-2 py-1 text-[9px] text-sky-300/90 font-semibold tracking-wide pointer-events-none">Cloud: Ready</span>
-        <button id="btn-scene-toggle" class="hidden touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-purple-200 border-purple-500/70" title="Return to Town (5s cast)">
+        <span id="save-status" class="hidden sm:inline-block pixel-panel rounded-md px-2 py-1 text-[9px] text-sky-300/90 font-semibold tracking-wide pointer-events-none">Cloud: Waiting</span>
+        <button id="btn-scene-toggle" type="button" class="hidden touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-purple-200 border-purple-500/70" title="Return to Town (5s cast)">
             TOWN
         </button>
-        <button id="btn-mute" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-200" title="Toggle Sound">
-            🔊
-        </button>
-        <button id="btn-settings-toggle" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-sky-200" title="Settings & Account">
+        <button id="btn-settings-toggle" type="button" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-sky-200" title="Settings & Account">
             ⚙️
         </button>
-        <button id="btn-craft-toggle" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-emerald-200 border-emerald-600/70">
+        <button id="btn-mute" type="button" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-200" title="Toggle Sound">
+            🔊
+        </button>
+        <button id="btn-craft-toggle" type="button" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-emerald-200 border-emerald-600/70">
             CRAFT
         </button>
-        <button id="btn-reset" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-amber-200/90">
+        <button id="btn-reset" type="button" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-amber-200/90">
             NEW MAP
         </button>
     </div>
@@ -219,45 +233,45 @@
     <div id="craft-panel" class="hidden fixed top-14 right-3 sm:top-16 sm:right-4 z-30 w-64 sm:w-72 max-h-[75vh] overflow-y-auto pixel-panel rounded-xl p-3 text-xs">
         <div class="flex items-center justify-between border-b border-amber-900/60 pb-2 mb-2.5">
             <span class="text-amber-200 font-bold tracking-wider">CRAFTING</span>
-            <button id="btn-craft-close" class="text-stone-400 hover:text-amber-200 px-1.5 py-0.5 text-sm leading-none">✕</button>
+            <button id="btn-craft-close" type="button" class="text-stone-400 hover:text-amber-200 px-1.5 py-0.5 text-sm leading-none">✕</button>
         </div>
         <div class="flex flex-col gap-2">
-            <button id="craft-torch" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-orange-400 flex items-center justify-between">
+            <button id="craft-torch" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-orange-400 flex items-center justify-between">
                 <div>
                     <div class="text-orange-300 font-bold">2x Torch</div>
                     <div class="text-[10px] text-stone-400">Cost: 2 Dirt/Clay</div>
                 </div>
                 <span class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
-            <button id="craft-stone-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-stone-400 flex items-center justify-between">
+            <button id="craft-stone-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-stone-400 flex items-center justify-between">
                 <div>
                     <div class="text-stone-200 font-bold">Stone Pickaxe</div>
                     <div class="text-[10px] text-stone-400">2x Mine | 22 DMG · 5 Stone</div>
                 </div>
                 <span id="status-stone-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
-            <button id="craft-copper-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-amber-400 flex items-center justify-between">
+            <button id="craft-copper-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-amber-400 flex items-center justify-between">
                 <div>
                     <div class="text-amber-300 font-bold">Copper Pickaxe</div>
                     <div class="text-[10px] text-stone-400">3.5x Mine | 34 DMG · 4 Ore, 4 Stone</div>
                 </div>
                 <span id="status-copper-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
-            <button id="craft-gold-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-yellow-400 flex items-center justify-between">
+            <button id="craft-gold-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-yellow-400 flex items-center justify-between">
                 <div>
                     <div class="text-yellow-300 font-bold">Golden Pickaxe</div>
                     <div class="text-[10px] text-stone-400">5x Mine | 48 DMG · 6 Ore, 6 Stone</div>
                 </div>
                 <span id="status-gold-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
-            <button id="craft-crystal-pick" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-sky-400 flex items-center justify-between">
+            <button id="craft-crystal-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-sky-400 flex items-center justify-between">
                 <div>
                     <div class="text-sky-300 font-bold">Crystal Pickaxe</div>
                     <div class="text-[10px] text-stone-400">7x Mine | 68 DMG · 10 Ore, 4 Gel</div>
                 </div>
                 <span id="status-crystal-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
-            <button id="craft-heal" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-emerald-400 flex items-center justify-between">
+            <button id="craft-heal" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-emerald-400 flex items-center justify-between">
                 <div>
                     <div class="text-emerald-300 font-bold">Healing Gel (+40 HP)</div>
                     <div class="text-[10px] text-stone-400">Cost: 2 Slime Gel</div>
@@ -282,11 +296,11 @@
 
     <!-- Mobile Action Buttons (Bottom-Right) -->
     <div class="fixed bottom-6 right-5 z-20 flex items-end gap-3 md:hidden">
-        <button id="btn-torch" class="touch-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-[10px] font-bold text-orange-300 border-orange-500/60">
+        <button id="btn-torch" type="button" class="touch-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-[10px] font-bold text-orange-300 border-orange-500/60">
             <span class="text-lg leading-none">🔥</span>
             <span>TORCH</span>
         </button>
-        <button id="btn-mine" class="touch-btn w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs font-bold text-amber-200 border-amber-400/75">
+        <button id="btn-mine" type="button" class="touch-btn w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs font-bold text-amber-200 border-amber-400/75">
             <span class="text-2xl leading-none">⛏️</span>
             <span>MINE</span>
         </button>
@@ -304,7 +318,7 @@
     </div>
 
     <!-- Toast Notification / Victory Banner -->
-    <div id="toast" class="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full pixel-panel text-amber-200 text-xs sm:text-sm font-bold opacity-0 transition-opacity duration-200 pointer-events-none whitespace-nowrap"></div>
+    <div id="toast" class="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-1.5 rounded-full pixel-panel text-amber-200 text-xs sm:text-sm font-bold opacity-0 transition-opacity duration-200 pointer-events-none whitespace-nowrap"></div>
 
     <script>
         const SFX = {
@@ -361,7 +375,6 @@
         const lightCtx = lightCanvas.getContext('2d');
 
         const mainMenuEl = document.getElementById('main-menu');
-        const playerNameInput = document.getElementById('player-name-input');
         const btnPlay = document.getElementById('btn-play');
         const btnMenuMute = document.getElementById('btn-menu-mute');
         const hudSceneBadge = document.getElementById('hud-scene-badge');
@@ -441,7 +454,6 @@
             others: {}, lastSync: 0, portalCooldown: 0, mineBackupPos: null, townOnlineCount: 1,
             recallTimer: 0, recallDuration: 5.0
         };
-        playerNameInput.value = mpState.name;
 
         const inventory = { dirt: 0, stone: 0, ore: 0, gel: 0, torches: 4, crowns: 0 };
         const player = {
@@ -454,7 +466,7 @@
         const joystick = { active: false, id: null, dx: 0, dy: 0, maxR: 40 };
         const touchMine = { canvasActive: false, buttonHeld: false };
 
-        function showToast(msg, duration = 1800) {
+        function showToast(msg, duration = 2000) {
             toastEl.textContent = msg; toastEl.style.opacity = '1';
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, duration);
@@ -642,6 +654,7 @@
 
         window.addEventListener('keydown', e => {
             if (mpState.scene === 'menu') return;
+            if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
             keys[e.code] = true;
             if (e.code === 'KeyF' && mpState.scene === 'mine') placeTorchAtPlayerOrCursor(true);
             if (e.code === 'KeyR' && mpState.scene === 'mine') { generateMap(); showToast('New cave generated!'); }
@@ -673,14 +686,12 @@
             joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
         }
 
+        // Play as Guest button
         btnPlay.addEventListener('click', () => {
             SFX.unlock();
-            const nm = playerNameInput.value.trim();
-            if (nm) mpState.name = nm.slice(0, 16);
-            localStorage.setItem('ck_nickname', mpState.name);
             mainMenuEl.classList.add('hidden');
             switchScene('town');
-            if (window.initTownMultiplayer) window.initTownMultiplayer();
+            if (window.loginAsGuestAndStart) window.loginAsGuestAndStart();
         });
         btnMenuMute.addEventListener('click', () => { SFX.unlock(); const m = SFX.toggleMute(); btnMenuMute.textContent = m ? '🔇 Sound: OFF' : '🔊 Sound: ON'; btnMute.textContent = m ? '🔇' : '🔊'; });
         btnSceneToggle.addEventListener('click', () => {
@@ -1238,6 +1249,10 @@
                 } catch (err) { console.error('Apply save error:', err); return false; }
             },
             showToast,
+            enterTownFromAuth() {
+                mainMenuEl.classList.add('hidden');
+                switchScene('town');
+            },
             setSaveStatus(text) { if (saveStatusEl) saveStatusEl.textContent = text; },
             updateTownOthers(data, myUid) {
                 let count = 0; const safeData = data || {};
@@ -1250,18 +1265,24 @@
                 mpState.townOnlineCount = Math.max(1, count);
                 if (mpState.scene === 'town') hudSceneBadge.textContent = `TOWN (Online: ${mpState.townOnlineCount})`;
             },
-            getPlayerState() { return { x: player.x, y: player.y, name: mpState.name, scene: mpState.scene }; }
+            getPlayerState() { return { x: player.x, y: player.y, name: mpState.name, scene: mpState.scene }; },
+            setPlayerName(newName) {
+                const clean = String(newName || '').trim().slice(0, 16);
+                if (!clean) return;
+                mpState.name = clean;
+                localStorage.setItem('ck_nickname', clean);
+                if (mpState.scene === 'town' && window.syncMyTownPos) window.syncMyTownPos(player.x, player.y, clean, true);
+            }
         };
 
         function initGame() {
             resizeCanvas(); generateMap(); requestAnimationFrame(gameLoop);
-            if (window.initCloudSave) window.initCloudSave();
         }
         if (document.readyState === 'complete' || document.readyState === 'interactive') initGame();
         else window.addEventListener('DOMContentLoaded', initGame);
     </script>
 
-    <!-- Firebase Authentication, Cloud Firestore Auto-Save & Realtime Database Town Lobby -->
+    <!-- Firebase Authentication, Cloud Firestore Auto-Save, Nickname Cooldown & RTDB Town Lobby -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import {
@@ -1288,22 +1309,35 @@
         const rtdb = getDatabase(app);
         const auth = getAuth(app);
         const appId = typeof __app_id !== "undefined" ? __app_id : "core-keeper-save";
+        const NICK_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 30 hari (1 bulan)
 
-        let currentUser = null, autoSaveInterval = null, isSaving = false, townListenerAttached = false, lastRtdbSync = 0;
+        let currentUser = null;
+        let lastNickChangeAt = 0;
+        let autoSaveInterval = null;
+        let isSaving = false;
+        let townListenerAttached = false;
+        let lastRtdbSync = 0;
         let authMode = "login";
 
-        // Elemen UI Auth & Settings
+        // UI Refs
         const tabLogin = document.getElementById("tab-login");
         const tabRegister = document.getElementById("tab-register");
         const authEmail = document.getElementById("auth-email");
         const authPassword = document.getElementById("auth-password");
         const authError = document.getElementById("auth-error");
         const btnAuthSubmit = document.getElementById("btn-auth-submit");
+
         const settingsModal = document.getElementById("settings-modal");
         const btnSettingsToggle = document.getElementById("btn-settings-toggle");
         const btnSettingsClose = document.getElementById("btn-settings-close");
         const accountTypeLabel = document.getElementById("account-type-label");
         const accountEmailLabel = document.getElementById("account-email-label");
+
+        const settingsNickname = document.getElementById("settings-nickname");
+        const btnSaveNickname = document.getElementById("btn-save-nickname");
+        const nickCooldownLabel = document.getElementById("nick-cooldown-label");
+        const nickStatusMsg = document.getElementById("nick-status-msg");
+
         const bindSection = document.getElementById("bind-section");
         const bindEmail = document.getElementById("bind-email");
         const bindPassword = document.getElementById("bind-password");
@@ -1311,18 +1345,9 @@
         const btnBindSubmit = document.getElementById("btn-bind-submit");
         const btnLogout = document.getElementById("btn-logout");
 
-        function refreshAccountUI() {
-            if (!currentUser) return;
-            const isGuest = currentUser.isAnonymous;
-            accountTypeLabel.textContent = isGuest ? "Status: Guest (Belum Terikat)" : "Status: Akun Terdaftar";
-            accountTypeLabel.className = isGuest ? "font-bold text-amber-300" : "font-bold text-emerald-300";
-            accountEmailLabel.textContent = isGuest ? "Data berisiko hilang jika tidak di-bind" : (currentUser.email || "Terhubung");
-            if (bindSection) bindSection.classList.toggle("hidden", !isGuest);
-        }
-
         function setAuthMode(mode) {
             authMode = mode;
-            if (authError) authError.classList.add("hidden");
+            authError.classList.add("hidden");
             if (mode === "login") {
                 tabLogin.className = "py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition";
                 tabRegister.className = "py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition";
@@ -1334,13 +1359,92 @@
             }
         }
 
-        tabLogin?.addEventListener("click", () => setAuthMode("login"));
-        tabRegister?.addEventListener("click", () => setAuthMode("register"));
-        btnSettingsToggle?.addEventListener("click", () => { refreshAccountUI(); settingsModal?.classList.remove("hidden"); });
-        btnSettingsClose?.addEventListener("click", () => settingsModal?.classList.add("hidden"));
+        function localNickKey() {
+            return currentUser ? "ck_nick_ts_" + currentUser.uid : "";
+        }
 
-        async function enterGameAfterAuth() {
+        function getProfileMetaRef() {
+            if (!db || !currentUser) return null;
+            return doc(db, "artifacts", appId, "users", currentUser.uid, "profile", "meta");
+        }
+
+        function getSaveDocRef() {
+            if (!db || !currentUser) return null;
+            return doc(db, "artifacts", appId, "users", currentUser.uid, "saves", "main");
+        }
+
+        function refreshAccountUI() {
+            if (!currentUser) {
+                accountTypeLabel.textContent = "Status: Guest (Offline)";
+                accountTypeLabel.className = "font-bold text-amber-300";
+                accountEmailLabel.textContent = "Data berisiko hilang jika tidak di-bind";
+                bindSection.classList.remove("hidden");
+                return;
+            }
+            const isGuest = currentUser.isAnonymous;
+            accountTypeLabel.textContent = isGuest ? "Status: Guest (Belum Terikat)" : "Status: Akun Terdaftar";
+            accountTypeLabel.className = isGuest ? "font-bold text-amber-300" : "font-bold text-emerald-300";
+            accountEmailLabel.textContent = isGuest ? "Data berisiko hilang jika tidak di-bind" : (currentUser.email || "Terhubung");
+            bindSection.classList.toggle("hidden", !isGuest);
+        }
+
+        function refreshNickCooldownUI() {
+            if (!nickCooldownLabel || !settingsNickname || !btnSaveNickname) return;
+            const isGuest = !currentUser || currentUser.isAnonymous;
+            if (isGuest) {
+                nickCooldownLabel.textContent = "Guest: bebas";
+                nickCooldownLabel.className = "text-[10px] text-amber-300 font-semibold";
+                settingsNickname.disabled = false;
+                btnSaveNickname.disabled = false;
+                btnSaveNickname.classList.remove("opacity-50", "cursor-not-allowed");
+                return;
+            }
+            const remaining = NICK_COOLDOWN_MS - (Date.now() - lastNickChangeAt);
+            if (lastNickChangeAt > 0 && remaining > 0) {
+                const days = Math.ceil(remaining / (24 * 60 * 60 * 1000));
+                const nextDate = new Date(lastNickChangeAt + NICK_COOLDOWN_MS).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+                nickCooldownLabel.textContent = `Limit: ${days} hari lagi`;
+                nickCooldownLabel.className = "text-[10px] text-rose-300 font-semibold";
+                settingsNickname.disabled = true;
+                btnSaveNickname.disabled = true;
+                btnSaveNickname.classList.add("opacity-50", "cursor-not-allowed");
+                nickStatusMsg.textContent = `Bisa ganti nama lagi mulai ${nextDate}.`;
+                nickStatusMsg.className = "text-[11px] font-semibold text-rose-300 leading-snug";
+                nickStatusMsg.classList.remove("hidden");
+            } else {
+                nickCooldownLabel.textContent = "Limit: 1x / 30 hari";
+                nickCooldownLabel.className = "text-[10px] text-emerald-300 font-semibold";
+                settingsNickname.disabled = false;
+                btnSaveNickname.disabled = false;
+                btnSaveNickname.classList.remove("opacity-50", "cursor-not-allowed");
+            }
+        }
+
+        async function loadNickMeta() {
+            if (!currentUser) return;
+            const localTs = Number(localStorage.getItem(localNickKey()) || 0);
+            lastNickChangeAt = Math.max(lastNickChangeAt, localTs);
+            const refMeta = getProfileMetaRef();
+            if (!refMeta) return;
+            try {
+                const snap = await getDoc(refMeta);
+                if (snap.exists()) {
+                    const d = snap.data() || {};
+                    if (typeof d.lastNickChangeAt === "number") {
+                        lastNickChangeAt = Math.max(lastNickChangeAt, d.lastNickChangeAt);
+                        localStorage.setItem(localNickKey(), String(lastNickChangeAt));
+                    }
+                    if (d.nickname && !localStorage.getItem("ck_nickname")) {
+                        window.__GAME_BRIDGE__?.setPlayerName(d.nickname);
+                    }
+                }
+            } catch (e) {}
+        }
+
+        async function startSessionAfterAuth() {
             refreshAccountUI();
+            await loadNickMeta();
+            refreshNickCooldownUI();
             window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Ready");
             await window.loadGameFromCloud(true);
             window.initTownMultiplayer();
@@ -1348,7 +1452,40 @@
             autoSaveInterval = setInterval(() => window.saveGameToCloud(true), 15000);
         }
 
-        btnAuthSubmit?.addEventListener("click", async () => {
+        // Exposed to main script for Play as Guest
+        window.loginAsGuestAndStart = async function () {
+            try {
+                if (!currentUser) {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                await startSessionAfterAuth();
+            } catch (err) {
+                console.warn("Guest login failed:", err);
+                window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Error");
+                window.__GAME_BRIDGE__?.showToast("Guest cloud login gagal! Cek Anonymous Auth di Firebase.");
+            }
+        };
+
+        // Tab & Modal Listeners
+        tabLogin.addEventListener("click", () => setAuthMode("login"));
+        tabRegister.addEventListener("click", () => setAuthMode("register"));
+
+        btnSettingsToggle.addEventListener("click", async () => {
+            nickStatusMsg.classList.add("hidden");
+            bindError.classList.add("hidden");
+            refreshAccountUI();
+            const ps = window.__GAME_BRIDGE__?.getPlayerState();
+            if (ps?.name) settingsNickname.value = ps.name;
+            await loadNickMeta();
+            refreshNickCooldownUI();
+            settingsModal.classList.remove("hidden");
+        });
+
+        btnSettingsClose.addEventListener("click", () => settingsModal.classList.add("hidden"));
+
+        // Email Login / Register Submit
+        btnAuthSubmit.addEventListener("click", async () => {
             const email = authEmail.value.trim();
             const pass = authPassword.value;
             authError.classList.add("hidden");
@@ -1359,22 +1496,63 @@
             }
             try {
                 btnAuthSubmit.disabled = true;
+                btnAuthSubmit.textContent = "LOADING...";
                 const cred = authMode === "login"
                     ? await signInWithEmailAndPassword(auth, email, pass)
                     : await createUserWithEmailAndPassword(auth, email, pass);
                 currentUser = cred.user;
-                document.getElementById("main-menu")?.classList.add("hidden");
-                document.getElementById("btn-play")?.click();
-                await enterGameAfterAuth();
+                window.__GAME_BRIDGE__?.enterTownFromAuth();
+                await startSessionAfterAuth();
             } catch (err) {
-                authError.textContent = err.code === "auth/email-already-in-use" ? "Email sudah terdaftar."
+                authError.textContent =
+                    err.code === "auth/email-already-in-use" ? "Email sudah terdaftar."
                     : err.code === "auth/invalid-credential" ? "Email atau password salah."
+                    : err.code === "auth/invalid-email" ? "Format email tidak valid."
+                    : err.code === "auth/operation-not-allowed" ? "Aktifkan Email/Password di Firebase Console."
                     : (err.message || "Gagal login/register.");
                 authError.classList.remove("hidden");
-            } finally { btnAuthSubmit.disabled = false; }
+            } finally {
+                btnAuthSubmit.disabled = false;
+                btnAuthSubmit.textContent = authMode === "login" ? "LOGIN & PLAY" : "REGISTER & PLAY";
+            }
         });
 
-        btnBindSubmit?.addEventListener("click", async () => {
+        // Save Nickname (In-Game, 30-day limit for Registered Accounts)
+        btnSaveNickname.addEventListener("click", async () => {
+            const clean = settingsNickname.value.trim().slice(0, 16);
+            if (clean.length < 2) {
+                nickStatusMsg.textContent = "Nickname minimal 2 karakter.";
+                nickStatusMsg.className = "text-[11px] font-semibold text-rose-400 leading-snug";
+                nickStatusMsg.classList.remove("hidden");
+                return;
+            }
+            await loadNickMeta();
+            const isRegistered = !!(currentUser && !currentUser.isAnonymous);
+            const remaining = NICK_COOLDOWN_MS - (Date.now() - lastNickChangeAt);
+            if (isRegistered && lastNickChangeAt > 0 && remaining > 0) {
+                refreshNickCooldownUI();
+                return;
+            }
+            window.__GAME_BRIDGE__?.setPlayerName(clean);
+            if (isRegistered) {
+                lastNickChangeAt = Date.now();
+                localStorage.setItem(localNickKey(), String(lastNickChangeAt));
+                const refMeta = getProfileMetaRef();
+                if (refMeta) {
+                    try { await setDoc(refMeta, { nickname: clean, lastNickChangeAt }, { merge: true }); } catch (e) {}
+                }
+            }
+            refreshNickCooldownUI();
+            nickStatusMsg.textContent = isRegistered
+                ? "Nickname tersimpan! Cooldown 30 hari aktif."
+                : "Nickname Guest diperbarui.";
+            nickStatusMsg.className = "text-[11px] font-semibold text-emerald-300 leading-snug";
+            nickStatusMsg.classList.remove("hidden");
+            window.__GAME_BRIDGE__?.showToast("Nickname diperbarui!");
+        });
+
+        // Bind Guest Account to Email/Password
+        btnBindSubmit.addEventListener("click", async () => {
             if (!currentUser || !currentUser.isAnonymous) return;
             const email = bindEmail.value.trim();
             const pass = bindPassword.value;
@@ -1386,42 +1564,43 @@
             }
             try {
                 btnBindSubmit.disabled = true;
+                btnBindSubmit.textContent = "BINDING...";
                 const credential = EmailAuthProvider.credential(email, pass);
                 const result = await linkWithCredential(currentUser, credential);
                 currentUser = result.user;
                 refreshAccountUI();
+                refreshNickCooldownUI();
                 await window.saveGameToCloud(false);
                 window.__GAME_BRIDGE__?.showToast("Berhasil bind akun! Data kamu sekarang aman.");
             } catch (err) {
-                bindError.textContent = err.code === "auth/email-already-in-use" ? "Email sudah dipakai akun lain."
+                bindError.textContent =
+                    err.code === "auth/email-already-in-use" ? "Email sudah dipakai akun lain."
                     : err.code === "auth/credential-already-in-use" ? "Akun email ini sudah terdaftar."
+                    : err.code === "auth/invalid-email" ? "Format email tidak valid."
                     : (err.message || "Gagal bind akun.");
                 bindError.classList.remove("hidden");
-            } finally { btnBindSubmit.disabled = false; }
+            } finally {
+                btnBindSubmit.disabled = false;
+                btnBindSubmit.textContent = "BIND ACCOUNT";
+            }
         });
 
-        btnLogout?.addEventListener("click", async () => {
-            if (autoSaveInterval) clearInterval(autoSaveInterval);
-            window.leaveTownPresence();
-            await signOut(auth);
+        // Logout
+        btnLogout.addEventListener("click", async () => {
+            try {
+                if (autoSaveInterval) clearInterval(autoSaveInterval);
+                window.leaveTownPresence();
+                await signOut(auth);
+            } catch (e) {}
             location.reload();
         });
 
-        window.initTownMultiplayer = async function () {
-            if (!currentUser) {
-                try {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                    await enterGameAfterAuth();
-                } catch (err) {
-                    console.warn("Guest login failed:", err);
-                    window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Error");
-                    return;
-                }
-            }
-            if (townListenerAttached) return;
+        // RTDB Town Presence
+        window.initTownMultiplayer = function () {
+            if (!rtdb || !currentUser || townListenerAttached) return;
             townListenerAttached = true;
-            const townRef = ref(rtdb, "town"), myRef = ref(rtdb, `town/${currentUser.uid}`);
+            const townRef = ref(rtdb, "town");
+            const myRef = ref(rtdb, `town/${currentUser.uid}`);
             onDisconnect(myRef).remove();
             onValue(townRef, (snap) => window.__GAME_BRIDGE__?.updateTownOthers(snap.val() || {}, currentUser.uid));
             const p = window.__GAME_BRIDGE__?.getPlayerState();
@@ -1444,11 +1623,7 @@
             remove(ref(rtdb, `town/${currentUser.uid}`)).catch(() => {});
         };
 
-        function getSaveDocRef() {
-            if (!db || !currentUser) return null;
-            return doc(db, "artifacts", appId, "users", currentUser.uid, "saves", "main");
-        }
-
+        // Firestore Save & Load
         window.saveGameToCloud = async function (isAuto = false) {
             if (isSaving || !currentUser || !db) return;
             const refDoc = getSaveDocRef(), bridge = window.__GAME_BRIDGE__;
@@ -1482,10 +1657,6 @@
                 bridge.setSaveStatus("Load failed");
             }
             return false;
-        };
-
-        window.initCloudSave = async function () {
-            window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Waiting Login");
         };
     </script>
 </body>
