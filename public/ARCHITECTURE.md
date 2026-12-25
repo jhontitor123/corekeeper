@@ -17,7 +17,7 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 - `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, button listeners.
 - `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module.
 - `src/cloud.js` — Firebase auth, login/register/guest, account settings, nickname and bind flows.
-- `src/cloud-sync.js` — Firestore save/load (schema `version: 2` with `savedAt` & `uid`, remote conflict guard, debounced auto-save, `visibilitychange` & portal transition flush) and RTDB town presence (20s stale filter, 6s heartbeat, clamped `name`/`x`/`y`).
+- `src/cloud-sync.js` — Firestore save/load (schema `version: 2` with `savedAt` & `uid`, remote conflict guard, debounced auto-save, `visibilitychange` & portal transition flush) and RTDB town presence (20s stale filter, 6s heartbeat, clamped `name`/`x`/`y`/`status` allowlist: `Ready`, `Mining`, `AFK`, or `''`).
 - `src/main.js` — creates the runtime, installs modules, starts the game, imports cloud handlers.
 
 ## Stable integration points

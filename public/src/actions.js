@@ -3,6 +3,8 @@ export function installActions(runtime) {
 
         if (target === 'mine' && runtime.mpState.scene !== 'mine') {
             if (window.saveGameToCloud) window.saveGameToCloud(true, { immediate: true });
+            runtime.mpState.status = '';
+            if (runtime.refreshTownStatusUI) runtime.refreshTownStatusUI();
             runtime.mpState.scene = 'mine'; runtime.mpState.portalCooldown = 1.2;
             if (window.leaveTownPresence) window.leaveTownPresence();
             if (runtime.mpState.mineBackupPos) { runtime.player.x = runtime.mpState.mineBackupPos.x; runtime.player.y = runtime.mpState.mineBackupPos.y; }
@@ -23,7 +25,8 @@ export function installActions(runtime) {
             runtime.bossHud.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
             runtime.hudSceneBadge.textContent = `TOWN (Online: ${Math.max(1, runtime.mpState.townOnlineCount)})`;
             runtime.btnSceneToggle.classList.add('hidden');
-            if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, true);
+            if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, true, runtime.mpState.status);
+            if (runtime.refreshTownStatusUI) runtime.refreshTownStatusUI();
             if (window.saveGameToCloud) window.saveGameToCloud(true, { immediate: true });
             runtime.SFX.portal(); runtime.showToast('Entered Town Lobby!');
         }

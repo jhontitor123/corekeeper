@@ -35,7 +35,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
                 stopPresenceHeartbeat();
                 return;
             }
-            window.syncMyTownPos(p.x, p.y, p.name, true);
+            window.syncMyTownPos(p.x, p.y, p.name, true, p.status);
         }, HEARTBEAT_MS);
     }
 
@@ -46,6 +46,14 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
 
     function clampName(name) {
         return String(name || "Player").trim().slice(0, 16) || "Player";
+    }
+
+    function clampStatus(status) {
+        const clean = String(status || "").trim().slice(0, 12).toLowerCase();
+        if (clean === "ready") return "Ready";
+        if (clean === "mining") return "Mining";
+        if (clean === "afk") return "AFK";
+        return "";
     }
 
     // RTDB Town Presence
@@ -63,7 +71,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         }
     };
 
-    window.syncMyTownPos = function (x, y, name, force = false) {
+    window.syncMyTownPos = function (x, y, name, force = false, status) {
         const user = getCurrentUser();
         if (!rtdb || !user) return;
         const now = Date.now();
@@ -72,11 +80,12 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         const safeX = clampPos(x);
         const safeY = clampPos(y);
         const safeName = clampName(name);
+        const p = window.__GAME_BRIDGE__?.getPlayerState();
+        const safeStatus = clampStatus(status !== undefined ? status : p?.status);
         set(ref(rtdb, `town/${user.uid}`), {
             x: safeX, y: safeY,
-            name: safeName, t: now
+            name: safeName, status: safeStatus, t: now
         }).catch(() => {});
-        const p = window.__GAME_BRIDGE__?.getPlayerState();
         if (p && p.scene === "town" && !heartbeatTimer) startPresenceHeartbeat();
     };
 

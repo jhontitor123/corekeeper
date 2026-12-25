@@ -253,6 +253,22 @@
             color: #f9e6ba;
             box-shadow: 0 6px 16px rgba(0, 0, 0, .55);
         }
+        #town-status-bar { margin-top: 2px; }
+        .town-status-btn {
+            padding: 2px 7px;
+            border-radius: 3px;
+            border: 1px solid rgba(202, 164, 101, .6);
+            background: rgba(18, 28, 34, .82);
+            color: #d8cdb4;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: .04em;
+            line-height: 1.25;
+        }
+        .town-status-btn:hover { border-color: #e3bc73; color: #fff4d6; }
+        .town-status-btn[data-town-status="Ready"].is-active { background: rgba(6, 78, 59, .92); border-color: #34d399; color: #a7f3d0; }
+        .town-status-btn[data-town-status="Mining"].is-active { background: rgba(120, 53, 15, .92); border-color: #fbbf24; color: #fde68a; }
+        .town-status-btn[data-town-status="AFK"].is-active { background: rgba(51, 65, 85, .92); border-color: #cbd5e1; color: #f1f5f9; }
 
         /* HUD panels stay readable over both the town and mine scenes. */
         #hud-left .pixel-panel,

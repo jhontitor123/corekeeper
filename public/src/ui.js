@@ -44,7 +44,9 @@ export function getUiRefs() {
         btnMine: document.getElementById('btn-mine'),
         btnTorch: document.getElementById('btn-torch'),
         joystickZone: document.getElementById('joystick-zone'),
-        joystickKnob: document.getElementById('joystick-knob')
+        joystickKnob: document.getElementById('joystick-knob'),
+        townStatusBar: document.getElementById('town-status-bar'),
+        townStatusBtns: Array.from(document.querySelectorAll('[data-town-status]'))
     };
 }
 
@@ -114,6 +116,37 @@ export function installUi(runtime) {
     runtime.craftCopperPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('copper') : null);
     runtime.craftGoldPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('gold') : null);
     runtime.craftCrystalPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('crystal') : null);
+    runtime.refreshTownStatusUI = function() {
+        if (!runtime.townStatusBar) return;
+        const inTown = runtime.mpState.scene === 'town';
+        runtime.townStatusBar.classList.toggle('hidden', !inTown);
+        const cur = runtime.mpState.status || '';
+        runtime.townStatusBtns.forEach(btn => {
+            const active = btn.dataset.townStatus === cur;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    };
+
+    runtime.setTownStatus = function(next) {
+        if (runtime.mpState.scene !== 'town') return;
+        const allowed = { Ready: 'Ready', Mining: 'Mining', AFK: 'AFK' };
+        const clean = allowed[next] || '';
+        runtime.mpState.status = runtime.mpState.status === clean ? '' : clean;
+        runtime.refreshTownStatusUI();
+        if (window.syncMyTownPos) {
+            window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, true, runtime.mpState.status);
+        }
+    };
+
+    runtime.townStatusBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            runtime.setTownStatus(btn.dataset.townStatus);
+        });
+    });
+
     runtime.craftHealBtn.addEventListener('click', () => runtime.craftHealGel ? runtime.craftHealGel() : null);
 
 

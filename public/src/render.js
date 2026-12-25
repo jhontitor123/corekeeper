@@ -11,6 +11,33 @@ export function installRender(runtime) {
     runtime.townArt.onerror = () => console.error('Town artwork failed to load:', runtime.townArt.src);
     runtime.townArt.src = new URL('../assets/town-scene.png', import.meta.url).href;
 
+    const STATUS_STYLES = {
+        Ready: { text: '#6ee7b7', border: 'rgba(52, 211, 153, 0.75)' },
+        Mining: { text: '#fcd34d', border: 'rgba(251, 191, 36, 0.75)' },
+        AFK: { text: '#cbd5e1', border: 'rgba(148, 163, 184, 0.65)' }
+    };
+
+    function drawStatusBadge(ctx, cx, y, status) {
+        const style = STATUS_STYLES[status];
+        if (!style) return;
+        ctx.save();
+        ctx.font = 'bold 8px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(status).width;
+        const bw = Math.ceil(tw + 10);
+        const bh = 12;
+        const bx = Math.round(cx - bw / 2);
+        const by = Math.round(y - 9);
+        ctx.fillStyle = 'rgba(14, 22, 28, 0.84)';
+        ctx.strokeStyle = style.border;
+        ctx.lineWidth = 1;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = style.text;
+        ctx.fillText(status, cx, by + 9);
+        ctx.restore();
+    }
+
     runtime.drawTown = function(offsetX, offsetY) {
         const ctx = runtime.ctx;
         const townW = runtime.TOWN_WORLD_W || (runtime.TOWN_W * runtime.TILE_SIZE);
@@ -47,9 +74,12 @@ export function installRender(runtime) {
             ctx.fillStyle = '#46bed1'; ctx.fillRect(ox - 8, oy - 4, 16, 13);
             ctx.fillStyle = '#f3dca8'; ctx.fillRect(ox - 7, oy - 15, 14, 11);
             ctx.fillStyle = '#34261c'; ctx.fillRect(ox - 4, oy - 10, 2, 3); ctx.fillRect(ox + 2, oy - 10, 2, 3);
+            const status = op.status || '';
+            const nameY = status ? oy - 36 : oy - 26;
             ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'center';
-            ctx.fillStyle = '#17130f'; ctx.fillText(op.name || 'Player', ox + 1, oy - 25);
-            ctx.fillStyle = '#fff0c8'; ctx.fillText(op.name || 'Player', ox, oy - 26);
+            ctx.fillStyle = '#17130f'; ctx.fillText(op.name || 'Player', ox + 1, nameY + 1);
+            ctx.fillStyle = '#fff0c8'; ctx.fillText(op.name || 'Player', ox, nameY);
+            if (status) drawStatusBadge(ctx, ox, oy - 23, status);
         });
     };
 
@@ -62,7 +92,14 @@ export function installRender(runtime) {
         runtime.ctx.fillStyle = '#38261c'; runtime.ctx.fillRect(pxp-4,pyp-bob-10,2,3); runtime.ctx.fillRect(pxp+2,pyp-bob-10,2,3);
         runtime.ctx.fillStyle = '#843b24'; runtime.ctx.beginPath(); runtime.ctx.arc(pxp,pyp-bob-16,10,Math.PI,Math.PI*2); runtime.ctx.fill();
         runtime.ctx.fillStyle = '#d29852'; runtime.ctx.fillRect(pxp-10,pyp-bob-17,20,3);
-        if (runtime.mpState.scene === 'town') { runtime.ctx.font = 'bold 11px Inter, sans-serif'; runtime.ctx.textAlign = 'center'; runtime.ctx.fillStyle = '#000'; runtime.ctx.fillText(runtime.mpState.name, pxp + 1, pyp - bob - 26); runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillText(runtime.mpState.name, pxp, pyp - bob - 27); }
+        if (runtime.mpState.scene === 'town') {
+            const myStatus = runtime.mpState.status || '';
+            const nameY = myStatus ? pyp - bob - 37 : pyp - bob - 27;
+            runtime.ctx.font = 'bold 11px Inter, sans-serif'; runtime.ctx.textAlign = 'center';
+            runtime.ctx.fillStyle = '#000'; runtime.ctx.fillText(runtime.mpState.name, pxp + 1, nameY + 1);
+            runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillText(runtime.mpState.name, pxp, nameY);
+            if (myStatus) drawStatusBadge(runtime.ctx, pxp, pyp - bob - 24, myStatus);
+        }
         if (runtime.mpState.scene === 'mine' && (runtime.mouse.leftDown || runtime.touchMine.canvasActive || runtime.touchMine.buttonHeld) && (runtime.getActiveMiningTarget() || runtime.findAttackableEnemy())) {
             runtime.ctx.save(); runtime.ctx.translate(pxp + 8, pyp - bob); runtime.ctx.rotate(Math.sin(runtime.player.swingTime) * 0.8 + 0.5);
             runtime.ctx.fillStyle = '#92400e'; runtime.ctx.fillRect(0, -2, 14, 3);

@@ -8,6 +8,7 @@ export function createState() {
     const mpState = {
         scene: 'menu',
         name: localStorage.getItem('ck_nickname') || ('Player' + Math.floor(Math.random() * 900 + 100)),
+        status: '',
         others: {}, lastSync: 0, portalCooldown: 0, mineBackupPos: null, townOnlineCount: 1,
         recallTimer: 0, recallDuration: 5.0
     };
