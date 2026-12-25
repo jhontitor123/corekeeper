@@ -58,7 +58,7 @@ export function installRender(runtime) {
             const offsetX = Math.floor(runtime.canvas.width / 2 - runtime.camera.x + (Math.random() - 0.5) * runtime.camera.shake);
             const offsetY = Math.floor(runtime.canvas.height / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
             if (runtime.mpState.scene === 'town' || runtime.mpState.scene === 'menu') {
-                const townScale = Math.min(1, runtime.canvas.width / (runtime.TOWN_W * runtime.TILE_SIZE * .9), runtime.canvas.height / (runtime.TOWN_H * runtime.TILE_SIZE * .9));
+                const townScale = Math.max(runtime.canvas.width / (runtime.TOWN_W * runtime.TILE_SIZE), runtime.canvas.height / (runtime.TOWN_W * runtime.TILE_SIZE * 9 / 16));
                 runtime.ctx.save(); runtime.ctx.translate(runtime.canvas.width / 2, runtime.canvas.height / 2); runtime.ctx.scale(townScale, townScale); runtime.ctx.translate(-runtime.canvas.width / 2, -runtime.canvas.height / 2);
                 runtime.drawTown(offsetX, offsetY); if (runtime.mpState.scene === 'town') runtime.drawPlayerSprite(offsetX, offsetY); runtime.ctx.restore(); return;
             }
