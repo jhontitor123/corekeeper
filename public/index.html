@@ -40,6 +40,208 @@
             transform: scale(0.93);
             background: rgba(70, 50, 32, 0.92);
         }
+        /* Core Keeper's cavern UI: dark slate HUD, warm stone cards and brass trim. */
+        :root {
+            --ui-ink: #172832;
+            --ui-gold: #c99c58;
+            --ui-paper: #f0dfb9;
+            --ui-paper-ink: #35291b;
+        }
+        body {
+            background: #0b1720;
+            color: #f3e5c7;
+            font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+        }
+        canvas { image-rendering: pixelated; }
+        .pixel-panel {
+            border: 2px solid #987747;
+            border-radius: 4px !important;
+            background: linear-gradient(145deg, rgba(31, 47, 54, .96), rgba(13, 24, 30, .97));
+            box-shadow: inset 0 0 0 2px rgba(5, 12, 16, .68), 0 7px 22px rgba(0, 0, 0, .48);
+            backdrop-filter: blur(5px);
+        }
+        .touch-btn {
+            border-radius: 4px !important;
+            border: 2px solid #a27a42;
+            background: linear-gradient(#263a40, #17272d);
+            box-shadow: inset 0 0 0 1px rgba(244, 211, 153, .12), 0 4px 10px rgba(0, 0, 0, .5);
+            color: #f4dfb5;
+            font-weight: 800;
+            letter-spacing: .04em;
+        }
+        .touch-btn:hover { border-color: #e3bc73; filter: brightness(1.12); }
+        .touch-btn:active { background: #4b4030; transform: translateY(1px); }
+
+        /* Login card and account panels use the parchment-and-brass treatment. */
+        #main-menu {
+            gap: 1rem;
+            background:
+                radial-gradient(ellipse at 50% 38%, rgba(21, 74, 87, .42), transparent 48%),
+                linear-gradient(180deg, rgba(7, 19, 27, .78), rgba(8, 14, 19, .9)) !important;
+        }
+        #main-menu:not(.hidden) ~ #hud-left,
+        #main-menu:not(.hidden) ~ #boss-hud,
+        #main-menu:not(.hidden) ~ #hud-actions,
+        #main-menu:not(.hidden) ~ #craft-panel,
+        #main-menu:not(.hidden) ~ .md\:flex.fixed.bottom-3,
+        #main-menu:not(.hidden) ~ #joystick-zone,
+        #main-menu:not(.hidden) ~ #recall-hud { visibility: hidden; }
+        #main-menu h1 {
+            color: #66d5ed;
+            font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+            font-size: clamp(2.1rem, 8vw, 3.5rem);
+            letter-spacing: .12em;
+            line-height: 1;
+            text-shadow: 0 3px 0 #164e5c, 0 0 24px rgba(76, 209, 235, .55);
+        }
+        #main-menu > div:first-child p {
+            color: #e4c988;
+            letter-spacing: .16em;
+            font-weight: 800;
+        }
+        #main-menu .pixel-panel,
+        #settings-modal > .pixel-panel,
+        #craft-panel {
+            color: var(--ui-paper-ink);
+            border: 3px solid #8d693b;
+            background: linear-gradient(145deg, #f3e3bf, #d7bd8c);
+            box-shadow: inset 0 0 0 2px rgba(255, 247, 218, .72), 0 12px 32px rgba(0, 0, 0, .58);
+        }
+        #main-menu .pixel-panel { max-height: min(78vh, 560px); overflow-y: auto; }
+        #main-menu .pixel-panel input,
+        #settings-modal input {
+            color: #382b1c;
+            background: #fff4d9;
+            border: 1px solid #9f7d4d;
+            border-radius: 3px;
+            box-shadow: inset 0 1px 3px rgba(75, 50, 20, .14);
+        }
+        #main-menu .pixel-panel input::placeholder,
+        #settings-modal input::placeholder { color: #806f54; }
+        #main-menu .pixel-panel .text-amber-200,
+        #main-menu .pixel-panel .text-amber-100,
+        #main-menu .pixel-panel .text-stone-400,
+        #main-menu .pixel-panel .text-stone-500 { color: #64533a; }
+        #main-menu #tab-login,
+        #main-menu #btn-auth-submit,
+        #settings-modal #btn-save-nickname {
+            color: #fff6df;
+            background: linear-gradient(#d9a441, #a96e26);
+            border: 1px solid #80501f;
+            border-radius: 3px;
+            box-shadow: inset 0 1px rgba(255, 239, 186, .45), 0 3px 0 #79501f;
+        }
+        #main-menu #tab-register { color: #624a29; }
+        #main-menu #btn-play {
+            color: #f3f8df;
+            background: linear-gradient(#568c58, #376341);
+            border: 1px solid #315238;
+            border-radius: 3px;
+        }
+        #main-menu #btn-menu-mute {
+            color: #4c3b23;
+            background: rgba(255, 248, 225, .55);
+            border: 1px solid #a18456;
+            border-radius: 3px;
+        }
+        #main-menu > p:last-child {
+            padding: .55rem .7rem;
+            color: #f3dfb7;
+            background: rgba(9, 20, 26, .78);
+            border: 1px solid rgba(198, 159, 94, .6);
+            border-radius: 3px;
+        }
+        #settings-modal { background: rgba(5, 12, 17, .76); backdrop-filter: blur(3px); }
+        #settings-modal .border-b { border-color: #ae8b53; }
+        #settings-modal .text-amber-200,
+        #settings-modal .text-amber-300,
+        #craft-panel .text-amber-200 { color: #634820; }
+        #settings-modal #account-status-box,
+        #settings-modal #settings-nick-section {
+            color: #42341f;
+            background: rgba(255, 247, 222, .58);
+            border: 1px solid #b09261;
+            border-radius: 3px;
+        }
+        #settings-modal #account-email-label,
+        #settings-modal #nick-cooldown-label,
+        #settings-modal #nick-status-msg { color: #655840; }
+        #settings-modal #bind-section {
+            color: #572d24;
+            background: #f0d5bd;
+            border: 1px solid #ae6650;
+            border-radius: 3px;
+        }
+        #settings-modal #btn-bind-submit {
+            color: #f2f7f7;
+            background: linear-gradient(#5886a0, #3c6078);
+            border: 1px solid #345167;
+            border-radius: 3px;
+        }
+        #settings-modal #btn-logout {
+            color: #fff2e8;
+            background: linear-gradient(#a95345, #7d332c);
+            border: 1px solid #702d27;
+            border-radius: 3px;
+        }
+        #settings-modal #btn-settings-close,
+        #craft-panel #btn-craft-close { color: #6a4c2c; }
+        #craft-panel { max-height: min(75vh, 620px); }
+        #craft-panel .border-b { border-color: #aa8955; }
+        #craft-panel button[id^="craft-"] {
+            color: #382c1d;
+            background: rgba(255, 248, 225, .62);
+            border: 1px solid #aa8a58;
+            border-radius: 3px;
+            box-shadow: inset 0 1px rgba(255, 255, 255, .45);
+        }
+        #craft-panel button[id^="craft-"]:hover { background: #fff1cd; border-color: #bb873c; }
+        #craft-panel .text-stone-400 { color: #756448; }
+        #craft-panel .text-stone-200 { color: #4b4c4c; }
+        #craft-panel .text-orange-300 { color: #95511d; }
+        #craft-panel .text-amber-300 { color: #855510; }
+        #craft-panel .text-yellow-300 { color: #795b17; }
+        #craft-panel .text-sky-300 { color: #285b75; }
+        #craft-panel .text-emerald-300 { color: #326a42; }
+        #craft-panel [id^="status-"] { color: #5b4829; background: #e6d2a6; border-color: #ad8a53; }
+
+        /* HUD panels stay readable over both the town and mine scenes. */
+        #hud-left .pixel-panel,
+        #boss-hud,
+        #save-status,
+        #recall-hud,
+        body > .md\:flex.fixed.bottom-3 { border-color: #9a7947; }
+        #hud-left .pixel-panel { background: linear-gradient(145deg, rgba(24, 43, 49, .94), rgba(11, 22, 28, .95)); }
+        #hud-left .text-amber-300, #hud-left .text-cyan-300 { text-shadow: 0 0 8px rgba(100, 210, 231, .26); }
+        #boss-hud { border-width: 2px; background: linear-gradient(145deg, rgba(29, 44, 46, .97), rgba(11, 20, 24, .98)); }
+        #save-status { background: rgba(18, 37, 46, .94); }
+        #recall-hud { background: linear-gradient(145deg, rgba(36, 37, 60, .97), rgba(17, 20, 35, .98)); }
+        #toast { border-radius: 3px; border-color: #d0a35d; background: rgba(25, 39, 43, .97); }
+        #joystick-zone {
+            background: radial-gradient(circle, rgba(57, 82, 84, .7), rgba(12, 23, 27, .72));
+            border: 2px solid rgba(207, 166, 91, .72);
+            box-shadow: inset 0 0 0 3px rgba(6, 15, 19, .55), 0 5px 16px rgba(0, 0, 0, .42);
+        }
+        #joystick-knob { background: linear-gradient(#e6bd69, #9a7132); border: 2px solid #f3d991; }
+        #btn-torch, #btn-mine { border-radius: 5px !important; }
+        #btn-mine { min-width: 4.7rem; min-height: 4.7rem; }
+        button:focus-visible, input:focus-visible { outline: 2px solid #67d5eb; outline-offset: 2px; }
+
+        @media (max-width: 640px) {
+            #main-menu { padding: .75rem; }
+            #main-menu > div:first-child { margin-bottom: 0; }
+            #main-menu .pixel-panel { padding: 1rem; }
+            #hud-left { top: .5rem; left: .5rem; max-width: 72vw; gap: .35rem; }
+            #hud-left > div:nth-child(2) { gap: .35rem; padding: .35rem .45rem; font-size: 10px; }
+            #hud-left > div:nth-child(2) > div { gap: 2px; }
+            #hud-left > div:nth-child(2) > div:nth-child(n+5) { padding-left: .3rem; }
+            #hud-actions { top: .5rem; right: .5rem; max-width: 45vw; gap: .35rem; }
+            #hud-actions .touch-btn { padding: .35rem .5rem; font-size: 10px; }
+            #craft-panel { top: 3.25rem; right: .5rem; width: min(18rem, 88vw); }
+            #joystick-zone { bottom: 1rem; left: 1rem; width: 6.25rem; height: 6.25rem; }
+            #btn-torch { width: 3.4rem; height: 3.4rem; }
+            #btn-mine { width: 4.4rem; height: 4.4rem; }
+        }
     </style>
 </head>
 <body>
@@ -212,7 +414,7 @@
     </div>
 
     <!-- Top-Right Action Buttons -->
-    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 max-w-[60vw] sm:max-w-none">
+    <div id="hud-actions" class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 max-w-[60vw] sm:max-w-none">
         <span id="save-status" class="hidden sm:inline-block pixel-panel rounded-md px-2 py-1 text-[9px] text-sky-300/90 font-semibold tracking-wide pointer-events-none">Cloud: Waiting</span>
         <button id="btn-scene-toggle" type="button" class="hidden touch-btn rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs font-bold text-purple-200 border-purple-500/70" title="Return to Town (5s cast)">
             TOWN
@@ -248,28 +450,28 @@
             <button id="craft-stone-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-stone-400 flex items-center justify-between">
                 <div>
                     <div class="text-stone-200 font-bold">Stone Pickaxe</div>
-                    <div class="text-[10px] text-stone-400">2x Mine | 22 DMG ┬╖ 5 Stone</div>
+                    <div class="text-[10px] text-stone-400">2x Mine | 22 DMG | 5 Stone</div>
                 </div>
                 <span id="status-stone-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
             <button id="craft-copper-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-amber-400 flex items-center justify-between">
                 <div>
                     <div class="text-amber-300 font-bold">Copper Pickaxe</div>
-                    <div class="text-[10px] text-stone-400">3.5x Mine | 34 DMG ┬╖ 4 Ore, 4 Stone</div>
+                    <div class="text-[10px] text-stone-400">3.5x Mine | 34 DMG | 4 Ore, 4 Stone</div>
                 </div>
                 <span id="status-copper-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
             <button id="craft-gold-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-yellow-400 flex items-center justify-between">
                 <div>
                     <div class="text-yellow-300 font-bold">Golden Pickaxe</div>
-                    <div class="text-[10px] text-stone-400">5x Mine | 48 DMG ┬╖ 6 Ore, 6 Stone</div>
+                    <div class="text-[10px] text-stone-400">5x Mine | 48 DMG | 6 Ore, 6 Stone</div>
                 </div>
                 <span id="status-gold-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
             <button id="craft-crystal-pick" type="button" class="w-full text-left rounded-lg p-2 bg-stone-900/80 border border-stone-700 hover:border-sky-400 flex items-center justify-between">
                 <div>
                     <div class="text-sky-300 font-bold">Crystal Pickaxe</div>
-                    <div class="text-[10px] text-stone-400">7x Mine | 68 DMG ┬╖ 10 Ore, 4 Gel</div>
+                    <div class="text-[10px] text-stone-400">7x Mine | 68 DMG | 10 Ore, 4 Gel</div>
                 </div>
                 <span id="status-crystal-pick" class="text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100">MAKE</span>
             </button>
