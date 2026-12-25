@@ -11,7 +11,12 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 - `src/audio.js` — sound effects and mute state.
 - `src/world.js` — tile helpers, map generation, boss minion spawning.
 - `src/actions.js` — scene transitions, collision/mining/combat, boss, active buff timer tick & mining speed multiplier, and frame updates.
-- `src/render.js` — canvas resize, town/player/game rendering, compact Town minimap (`#town-minimap` / 5 markers: Portal, Blacksmith, Miner Guild, Inn & Rest, Supply Shop), subtle active buff aura rings, and Mine slime/King Slime hit-flash, low-HP enrage tint, and slam telegraph rings.
+- `src/render.js` — canvas resize, town/player/game rendering, preloaded pixel-art PNG assets from `assets/mine/` (with `imageSmoothingEnabled = false` and procedural fallback), compact Town minimap (`#town-minimap` / 5 markers: Portal, Blacksmith, Miner Guild, Inn & Rest, Supply Shop), subtle active buff aura rings, and Mine slime/King Slime hit-flash, low-HP enrage tint, and slam telegraph rings.
+- `assets/mine/` — 40 crisp pixel-art PNG assets used by the Mine scene:
+  - Floors (`40×40`): `floor-dirt-{0..3}.png`, `floor-clay-{0..3}.png`
+  - Autotiled walls (`40×40`, top & south cliff bevel): `wall-{dirt,stone,copper,gold,clay,crystal}-{top,cliff}.png`
+  - Non-blocking props: `prop-support-beam.png`, `prop-roots.png`, `prop-rail-{h,v}.png`, `prop-minecart.png`, `prop-crate.png`, `prop-jar.png`, `prop-bridge.png`, `prop-crystal-{blue,amber,green}.png`, `prop-mushrooms.png`, `prop-mushrooms-glow.png`, `prop-torch.png`
+  - Entities & landmark: `core-cube.png`, `player-miner.png`, `slime-green.png`, `slime-blue.png`, `slime-minion.png`, `king-slime.png`
 - `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, shared economy/crafting helpers, and Crown-based temporary buff definitions/exchange (`BUFF_DEFS`: `miningBoost` +50% mining speed, `vitality` +30 max HP & +2 HP/s regen).
 - `src/townChat.js` — collapsible Town mini chat (`window.__TOWN_CHAT__`), client-side cap of 30 recent messages, 1500ms send cooldown, trimmed/clamped text (120 chars) & name (16 chars), status tag normalization (`Ready`/`Mining`/`AFK`), offline/disconnected fallback, and input focus guards.
 - `src/input.js` — keyboard, mouse, touch, and joystick input.

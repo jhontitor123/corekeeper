@@ -217,9 +217,9 @@ export function installRender(runtime) {
         return !!runtime.TILE_DATA[t]?.solid;
     }
 
-    // Small decorative Mine props (strictly non-blocking & deterministic)
+    // Small decorative Mine props (strictly non-blocking & deterministic, PNG-first with fallback)
     function drawMineProp(ctx, tx, ty, px, py, T, seed, time) {
-        // Water puddle with shimmering teal ripples
+        // Water puddle with shimmering teal ripples (+ optional PNG wooden bridge)
         if (seed > 0.945 && !isSolidAt(tx, ty)) {
             const wave = Math.sin(time * 2.8 + tx * 0.9 + ty * 0.7) * 1.4;
             ctx.fillStyle = '#0f2f38';
@@ -233,104 +233,81 @@ export function installRender(runtime) {
             ctx.fillStyle = 'rgba(125, 211, 252, 0.42)';
             ctx.fillRect(px + 12 + wave, py + 18, 9, 2);
             ctx.fillRect(px + 21 - wave * 0.6, py + 23, 6, 1.5);
-            // Tiny wooden plank bridge corner over puddle
             if (seed > 0.972) {
-                ctx.fillStyle = '#5a3a22';
-                ctx.fillRect(px + 8, py + 12, 24, 16);
-                ctx.fillStyle = '#8b5e38';
-                for (let i = 0; i < 4; i++) ctx.fillRect(px + 9 + i * 6, py + 13, 4.5, 14);
-                ctx.fillStyle = '#3b2414';
-                ctx.fillRect(px + 8, py + 11, 24, 2);
-                ctx.fillRect(px + 8, py + 27, 24, 2);
+                const brPng = getMinePng('prop-bridge');
+                if (brPng) ctx.drawImage(brPng, px, py + 6, 40, 28);
+                else {
+                    ctx.fillStyle = '#5a3a22'; ctx.fillRect(px + 8, py + 12, 24, 16);
+                    ctx.fillStyle = '#8b5e38'; for (let i = 0; i < 4; i++) ctx.fillRect(px + 9 + i * 6, py + 13, 4.5, 14);
+                    ctx.fillStyle = '#3b2414'; ctx.fillRect(px + 8, py + 11, 24, 2); ctx.fillRect(px + 8, py + 27, 24, 2);
+                }
             }
             return;
         }
 
-        // Small glowing crystal cluster tucked near edge
+        // Small glowing crystal cluster (blue, amber, or green)
         if (seed > 0.915 && seed <= 0.945) {
-            const isAmber = ((tx + ty) & 1) === 0;
-            const main = isAmber ? '#f59e0b' : '#38bdf8';
-            const hi = isAmber ? '#fef08a' : '#e0f2fe';
-            const lo = isAmber ? '#92400e' : '#0369a1';
+            const pick = (tx + ty) % 3;
+            const cName = pick === 0 ? 'prop-crystal-amber' : (pick === 1 ? 'prop-crystal-blue' : 'prop-crystal-green');
+            const glowCol = pick === 0 ? '251,191,36' : (pick === 1 ? '56,189,248' : '52,211,153');
             const pulse = 0.22 + 0.12 * Math.sin(time * 2.6 + tx + ty);
-            ctx.fillStyle = isAmber ? `rgba(251,191,36,${pulse.toFixed(2)})` : `rgba(56,189,248,${pulse.toFixed(2)})`;
-            ctx.beginPath();
-            ctx.ellipse(px + 20, py + 26, 12, 7, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Base rock
-            ctx.fillStyle = '#3a3430';
-            ctx.fillRect(px + 13, py + 25, 14, 5);
-            // 3 tiny faceted shards
-            ctx.fillStyle = lo;
-            ctx.beginPath(); ctx.moveTo(px + 15, py + 27); ctx.lineTo(px + 12, py + 17); ctx.lineTo(px + 19, py + 25); ctx.fill();
-            ctx.fillStyle = main;
-            ctx.beginPath(); ctx.moveTo(px + 20, py + 27); ctx.lineTo(px + 18, py + 12); ctx.lineTo(px + 24, py + 15); ctx.lineTo(px + 25, py + 27); ctx.fill();
-            ctx.fillStyle = hi;
-            ctx.fillRect(px + 19, py + 14, 2, 7);
+            ctx.fillStyle = `rgba(${glowCol},${pulse.toFixed(2)})`;
+            ctx.beginPath(); ctx.ellipse(px + 20, py + 26, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+            const cPng = getMinePng(cName);
+            if (cPng) { ctx.drawImage(cPng, px + 4, py - 2, 32, 36); return; }
+            const main = pick === 0 ? '#f59e0b' : (pick === 1 ? '#38bdf8' : '#34d399');
+            const hi = pick === 0 ? '#fef08a' : (pick === 1 ? '#e0f2fe' : '#d1fae5');
+            const lo = pick === 0 ? '#92400e' : (pick === 1 ? '#0369a1' : '#047857');
+            ctx.fillStyle = '#3a3430'; ctx.fillRect(px + 13, py + 25, 14, 5);
+            ctx.fillStyle = lo; ctx.beginPath(); ctx.moveTo(px + 15, py + 27); ctx.lineTo(px + 12, py + 17); ctx.lineTo(px + 19, py + 25); ctx.fill();
+            ctx.fillStyle = main; ctx.beginPath(); ctx.moveTo(px + 20, py + 27); ctx.lineTo(px + 18, py + 12); ctx.lineTo(px + 24, py + 15); ctx.lineTo(px + 25, py + 27); ctx.fill();
+            ctx.fillStyle = hi; ctx.fillRect(px + 19, py + 14, 2, 7);
             return;
         }
 
         // Minecart rail strip with sleepers + wooden end-caps (plus occasional tiny minecart)
         if (seed > 0.875 && seed <= 0.915) {
             const horiz = ((tx * 3 + ty) & 1) === 0;
-            if (horiz) {
-                ctx.fillStyle = '#4e3522';
-                for (let rx = 4; rx < T - 2; rx += 8) ctx.fillRect(px + rx, py + 12, 4, 16);
-                ctx.fillStyle = '#6c7278';
-                ctx.fillRect(px + 2, py + 14, T - 4, 2);
-                ctx.fillRect(px + 2, py + 24, T - 4, 2);
-                ctx.fillStyle = '#cbd5e1';
-                ctx.fillRect(px + 2, py + 14, T - 4, 1);
-                ctx.fillRect(px + 2, py + 24, T - 4, 1);
-                // Timber bumper caps so single-tile spurs look intentional
-                ctx.fillStyle = '#3b2414';
-                ctx.fillRect(px + 1, py + 12, 3, 16);
-                ctx.fillRect(px + T - 4, py + 12, 3, 16);
+            const rPng = getMinePng(horiz ? 'prop-rail-h' : 'prop-rail-v');
+            if (rPng) ctx.drawImage(rPng, px, py, T, T);
+            else if (horiz) {
+                ctx.fillStyle = '#4e3522'; for (let rx = 4; rx < T - 2; rx += 8) ctx.fillRect(px + rx, py + 12, 4, 16);
+                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 2, py + 14, T - 4, 2); ctx.fillRect(px + 2, py + 24, T - 4, 2);
+                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 2, py + 14, T - 4, 1); ctx.fillRect(px + 2, py + 24, T - 4, 1);
+                ctx.fillStyle = '#3b2414'; ctx.fillRect(px + 1, py + 12, 3, 16); ctx.fillRect(px + T - 4, py + 12, 3, 16);
             } else {
-                ctx.fillStyle = '#4e3522';
-                for (let ry = 4; ry < T - 2; ry += 8) ctx.fillRect(px + 12, py + ry, 16, 4);
-                ctx.fillStyle = '#6c7278';
-                ctx.fillRect(px + 14, py + 2, 2, T - 4);
-                ctx.fillRect(px + 24, py + 2, 2, T - 4);
-                ctx.fillStyle = '#cbd5e1';
-                ctx.fillRect(px + 14, py + 2, 1, T - 4);
-                ctx.fillRect(px + 24, py + 2, 1, T - 4);
-                ctx.fillStyle = '#3b2414';
-                ctx.fillRect(px + 12, py + 1, 16, 3);
-                ctx.fillRect(px + 12, py + T - 4, 16, 3);
+                ctx.fillStyle = '#4e3522'; for (let ry = 4; ry < T - 2; ry += 8) ctx.fillRect(px + 12, py + ry, 16, 4);
+                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 14, py + 2, 2, T - 4); ctx.fillRect(px + 24, py + 2, 2, T - 4);
+                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 14, py + 2, 1, T - 4); ctx.fillRect(px + 24, py + 2, 1, T - 4);
+                ctx.fillStyle = '#3b2414'; ctx.fillRect(px + 12, py + 1, 16, 3); ctx.fillRect(px + 12, py + T - 4, 16, 3);
             }
             if (seed > 0.903) {
-                // Tiny wooden/iron minecart resting on rails
-                ctx.fillStyle = 'rgba(0,0,0,0.38)';
-                ctx.beginPath(); ctx.ellipse(px + 20, py + 26, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#334155';
-                ctx.fillRect(px + 11, py + 13, 18, 12);
-                ctx.fillStyle = '#64748b';
-                ctx.fillRect(px + 12, py + 14, 16, 3);
-                ctx.fillStyle = '#92400e';
-                ctx.fillRect(px + 12, py + 17, 16, 7);
-                ctx.fillStyle = '#d97706';
-                ctx.fillRect(px + 14, py + 13, 5, 4);
-                ctx.fillRect(px + 20, py + 12, 5, 4);
-                ctx.fillStyle = '#fef08a';
-                ctx.fillRect(px + 15, py + 13, 2, 1);
-                ctx.fillRect(px + 21, py + 12, 2, 1);
+                const mcPng = getMinePng('prop-minecart');
+                if (mcPng) ctx.drawImage(mcPng, px + 4, py + 5, 32, 28);
+                else {
+                    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(px + 20, py + 26, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#334155'; ctx.fillRect(px + 11, py + 13, 18, 12);
+                    ctx.fillStyle = '#64748b'; ctx.fillRect(px + 12, py + 14, 16, 3);
+                    ctx.fillStyle = '#92400e'; ctx.fillRect(px + 12, py + 17, 16, 7);
+                    ctx.fillStyle = '#d97706'; ctx.fillRect(px + 14, py + 13, 5, 4); ctx.fillRect(px + 20, py + 12, 5, 4);
+                }
             }
             return;
         }
 
-        // Small wooden crate near solid wall
+        // Small wooden crate or clay jar near solid wall
         if (seed > 0.855 && seed <= 0.875 && (isSolidAt(tx, ty - 1) || isSolidAt(tx - 1, ty) || isSolidAt(tx + 1, ty))) {
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.fillRect(px + 11, py + 26, 18, 4);
-            ctx.fillStyle = '#5c3820';
-            ctx.fillRect(px + 12, py + 14, 16, 14);
-            ctx.fillStyle = '#8b5a34';
-            ctx.fillRect(px + 13, py + 15, 14, 11);
-            ctx.fillStyle = '#a47148';
-            ctx.fillRect(px + 13, py + 15, 14, 3);
-            ctx.strokeStyle = '#472916';
-            ctx.lineWidth = 1.5;
+            if (((tx + ty) & 1) === 0) {
+                const jarPng = getMinePng('prop-jar');
+                if (jarPng) { ctx.drawImage(jarPng, px + 8, py + 6, 24, 28); return; }
+            }
+            const cratePng = getMinePng('prop-crate');
+            if (cratePng) { ctx.drawImage(cratePng, px + 6, py + 6, 28, 28); return; }
+            ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(px + 11, py + 26, 18, 4);
+            ctx.fillStyle = '#5c3820'; ctx.fillRect(px + 12, py + 14, 16, 14);
+            ctx.fillStyle = '#8b5a34'; ctx.fillRect(px + 13, py + 15, 14, 11);
+            ctx.fillStyle = '#a47148'; ctx.fillRect(px + 13, py + 15, 14, 3);
+            ctx.strokeStyle = '#472916'; ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.moveTo(px + 13, py + 15); ctx.lineTo(px + 27, py + 26); ctx.stroke();
             ctx.strokeRect(px + 12.5, py + 14.5, 15, 13);
             return;
@@ -339,16 +316,15 @@ export function installRender(runtime) {
         // Tiny mushroom cluster (warm brown/cream or rare glowing cyan)
         if (seed > 0.825 && seed <= 0.855) {
             const glowShroom = seed > 0.847;
+            const mPng = getMinePng(glowShroom ? 'prop-mushrooms-glow' : 'prop-mushrooms');
+            if (mPng) { ctx.drawImage(mPng, px + 6, py + 10, 28, 24); return; }
             const cap = glowShroom ? '#38bdf8' : '#b45309';
             const capHi = glowShroom ? '#e0f2fe' : '#fde68a';
             const drawShroom = (mx, my, r) => {
-                ctx.fillStyle = '#e7d5bc';
-                ctx.fillRect(mx - 1, my, 3, 4);
-                ctx.fillStyle = cap;
-                ctx.beginPath(); ctx.ellipse(mx + 0.5, my, r, r * 0.65, 0, Math.PI, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#e7d5bc'; ctx.fillRect(mx - 1, my, 3, 4);
+                ctx.fillStyle = cap; ctx.beginPath(); ctx.ellipse(mx + 0.5, my, r, r * 0.65, 0, Math.PI, Math.PI * 2); ctx.fill();
                 ctx.fillRect(mx - r + 0.5, my - 1, r * 2, 2);
-                ctx.fillStyle = capHi;
-                ctx.fillRect(mx - 1, my - Math.ceil(r * 0.4), 2, 1.5);
+                ctx.fillStyle = capHi; ctx.fillRect(mx - 1, my - Math.ceil(r * 0.4), 2, 1.5);
             };
             drawShroom(px + 13, py + 24, 4);
             drawShroom(px + 21, py + 27, 3);
@@ -400,6 +376,46 @@ export function installRender(runtime) {
     runtime.townArt.onload = () => { runtime.townArtReady = true; };
     runtime.townArt.onerror = () => console.error('Town artwork failed to load:', runtime.townArt.src);
     runtime.townArt.src = new URL('../assets/town-scene.png', import.meta.url).href;
+
+    // ------------------------------------------------------------------
+    // Preloaded pixel-art PNG sprites for the Mine scene (safe fallback)
+    // ------------------------------------------------------------------
+    const MINE_ASSET_NAMES = [
+        'floor-dirt-0', 'floor-dirt-1', 'floor-dirt-2', 'floor-dirt-3',
+        'floor-clay-0', 'floor-clay-1', 'floor-clay-2', 'floor-clay-3',
+        'wall-dirt-top', 'wall-dirt-cliff',
+        'wall-stone-top', 'wall-stone-cliff',
+        'wall-copper-top', 'wall-copper-cliff',
+        'wall-gold-top', 'wall-gold-cliff',
+        'wall-clay-top', 'wall-clay-cliff',
+        'wall-crystal-top', 'wall-crystal-cliff',
+        'prop-support-beam', 'prop-roots', 'prop-rail-h', 'prop-rail-v',
+        'prop-minecart', 'prop-crate', 'prop-jar', 'prop-bridge',
+        'prop-crystal-blue', 'prop-crystal-amber', 'prop-crystal-green',
+        'prop-mushrooms', 'prop-mushrooms-glow', 'prop-torch',
+        'core-cube', 'player-miner',
+        'slime-green', 'slime-blue', 'slime-minion', 'king-slime'
+    ];
+    const mineSprites = {};
+    for (const name of MINE_ASSET_NAMES) {
+        const entry = { img: new Image(), ready: false };
+        entry.img.onload = () => { entry.ready = true; };
+        entry.img.onerror = () => { entry.ready = false; };
+        entry.img.src = new URL(`../assets/mine/${name}.png`, import.meta.url).href;
+        mineSprites[name] = entry;
+    }
+    const getMinePng = (name) => {
+        const e = mineSprites[name];
+        return (e && e.ready) ? e.img : null;
+    };
+    const WALL_KEY_BY_TILE = {
+        [runtime.TILE.DIRT]: 'dirt',
+        [runtime.TILE.STONE]: 'stone',
+        [runtime.TILE.COPPER]: 'copper',
+        [runtime.TILE.GOLD]: 'gold',
+        [runtime.TILE.CLAY_WALL]: 'clay',
+        [runtime.TILE.CRYSTAL]: 'crystal'
+    };
 
     const STATUS_STYLES = {
         Ready: { text: '#6ee7b7', border: 'rgba(52, 211, 153, 0.75)' },
@@ -498,46 +514,52 @@ export function installRender(runtime) {
             }
             runtime.ctx.restore();
         }
-        runtime.ctx.fillStyle = 'rgba(18,12,8,.55)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp,pyp+10,12,5,0,0,Math.PI*2); runtime.ctx.fill();
-        // Boots & legs
-        runtime.ctx.fillStyle = '#2d1c12';
-        runtime.ctx.fillRect(pxp-6, pyp-bob+6, 5, 5);
-        runtime.ctx.fillRect(pxp+1, pyp-bob+6, 5, 5);
-        // Explorer tunic with dark outline & leather belt
-        runtime.ctx.fillStyle = '#2b1b13'; runtime.ctx.fillRect(pxp-9, pyp-bob-5, 18, 13);
-        runtime.ctx.fillStyle = '#6c422c'; runtime.ctx.fillRect(pxp-8, pyp-bob-4, 16, 11);
-        runtime.ctx.fillStyle = '#8b5739'; runtime.ctx.fillRect(pxp-7, pyp-bob-4, 6, 8);
-        runtime.ctx.fillStyle = '#3b2416'; runtime.ctx.fillRect(pxp-8, pyp-bob+3, 16, 3);
-        runtime.ctx.fillStyle = '#f59e0b'; runtime.ctx.fillRect(pxp-2, pyp-bob+3, 4, 3);
-        // Subtle purple scarf accent (matches reference explorer feel)
-        runtime.ctx.fillStyle = '#7e22ce'; runtime.ctx.fillRect(pxp-7, pyp-bob-5, 14, 3);
-        runtime.ctx.fillStyle = '#a855f7'; runtime.ctx.fillRect(pxp-5, pyp-bob-5, 8, 2);
-        // Head & warm skin shading
-        runtime.ctx.fillStyle = '#2b1b13'; runtime.ctx.fillRect(pxp-8, pyp-bob-16, 16, 12);
-        runtime.ctx.fillStyle = '#f3d0a4'; runtime.ctx.fillRect(pxp-7, pyp-bob-15, 14, 10);
-        runtime.ctx.fillStyle = '#dfa977'; runtime.ctx.fillRect(pxp-7, pyp-bob-8, 14, 3);
-        // Side hair tufts
-        runtime.ctx.fillStyle = '#6b21a8';
-        runtime.ctx.fillRect(pxp-8, pyp-bob-13, 3, 6);
-        runtime.ctx.fillRect(pxp+5, pyp-bob-13, 3, 6);
-        // Eyes
-        runtime.ctx.fillStyle = '#2b1b13';
-        runtime.ctx.fillRect(pxp-4, pyp-bob-11, 2, 3);
-        runtime.ctx.fillRect(pxp+2, pyp-bob-11, 2, 3);
-        runtime.ctx.fillStyle = '#fff';
-        runtime.ctx.fillRect(pxp-4, pyp-bob-11, 1, 1);
-        runtime.ctx.fillRect(pxp+2, pyp-bob-11, 1, 1);
-        // Miner helmet with rim & glowing brass headlamp
-        runtime.ctx.fillStyle = '#92400e';
-        runtime.ctx.beginPath(); runtime.ctx.arc(pxp, pyp-bob-16, 10.5, Math.PI, Math.PI*2); runtime.ctx.fill();
-        runtime.ctx.fillStyle = '#d97706';
-        runtime.ctx.beginPath(); runtime.ctx.arc(pxp, pyp-bob-16, 9, Math.PI, Math.PI*2); runtime.ctx.fill();
-        runtime.ctx.fillStyle = '#fde68a'; runtime.ctx.fillRect(pxp-6, pyp-bob-22, 6, 2);
-        runtime.ctx.fillStyle = '#78350f'; runtime.ctx.fillRect(pxp-11, pyp-bob-17, 22, 3.5);
-        runtime.ctx.fillStyle = '#f59e0b'; runtime.ctx.fillRect(pxp-10, pyp-bob-16.5, 20, 2);
-        // Headlamp lens
-        runtime.ctx.fillStyle = '#451a03'; runtime.ctx.fillRect(pxp-3, pyp-bob-21, 6, 5);
-        runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillRect(pxp-2, pyp-bob-20, 4, 3);
+        const minerPng = runtime.mpState.scene === 'mine' ? getMinePng('player-miner') : null;
+        if (minerPng) {
+            runtime.ctx.imageSmoothingEnabled = false;
+            runtime.ctx.drawImage(minerPng, pxp - 16, pyp - bob - 25, 32, 36);
+        } else {
+            runtime.ctx.fillStyle = 'rgba(18,12,8,.55)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp,pyp+10,12,5,0,0,Math.PI*2); runtime.ctx.fill();
+            // Boots & legs
+            runtime.ctx.fillStyle = '#2d1c12';
+            runtime.ctx.fillRect(pxp-6, pyp-bob+6, 5, 5);
+            runtime.ctx.fillRect(pxp+1, pyp-bob+6, 5, 5);
+            // Explorer tunic with dark outline & leather belt
+            runtime.ctx.fillStyle = '#2b1b13'; runtime.ctx.fillRect(pxp-9, pyp-bob-5, 18, 13);
+            runtime.ctx.fillStyle = '#6c422c'; runtime.ctx.fillRect(pxp-8, pyp-bob-4, 16, 11);
+            runtime.ctx.fillStyle = '#8b5739'; runtime.ctx.fillRect(pxp-7, pyp-bob-4, 6, 8);
+            runtime.ctx.fillStyle = '#3b2416'; runtime.ctx.fillRect(pxp-8, pyp-bob+3, 16, 3);
+            runtime.ctx.fillStyle = '#f59e0b'; runtime.ctx.fillRect(pxp-2, pyp-bob+3, 4, 3);
+            // Subtle purple scarf accent (matches reference explorer feel)
+            runtime.ctx.fillStyle = '#7e22ce'; runtime.ctx.fillRect(pxp-7, pyp-bob-5, 14, 3);
+            runtime.ctx.fillStyle = '#a855f7'; runtime.ctx.fillRect(pxp-5, pyp-bob-5, 8, 2);
+            // Head & warm skin shading
+            runtime.ctx.fillStyle = '#2b1b13'; runtime.ctx.fillRect(pxp-8, pyp-bob-16, 16, 12);
+            runtime.ctx.fillStyle = '#f3d0a4'; runtime.ctx.fillRect(pxp-7, pyp-bob-15, 14, 10);
+            runtime.ctx.fillStyle = '#dfa977'; runtime.ctx.fillRect(pxp-7, pyp-bob-8, 14, 3);
+            // Side hair tufts
+            runtime.ctx.fillStyle = '#6b21a8';
+            runtime.ctx.fillRect(pxp-8, pyp-bob-13, 3, 6);
+            runtime.ctx.fillRect(pxp+5, pyp-bob-13, 3, 6);
+            // Eyes
+            runtime.ctx.fillStyle = '#2b1b13';
+            runtime.ctx.fillRect(pxp-4, pyp-bob-11, 2, 3);
+            runtime.ctx.fillRect(pxp+2, pyp-bob-11, 2, 3);
+            runtime.ctx.fillStyle = '#fff';
+            runtime.ctx.fillRect(pxp-4, pyp-bob-11, 1, 1);
+            runtime.ctx.fillRect(pxp+2, pyp-bob-11, 1, 1);
+            // Miner helmet with rim & glowing brass headlamp
+            runtime.ctx.fillStyle = '#92400e';
+            runtime.ctx.beginPath(); runtime.ctx.arc(pxp, pyp-bob-16, 10.5, Math.PI, Math.PI*2); runtime.ctx.fill();
+            runtime.ctx.fillStyle = '#d97706';
+            runtime.ctx.beginPath(); runtime.ctx.arc(pxp, pyp-bob-16, 9, Math.PI, Math.PI*2); runtime.ctx.fill();
+            runtime.ctx.fillStyle = '#fde68a'; runtime.ctx.fillRect(pxp-6, pyp-bob-22, 6, 2);
+            runtime.ctx.fillStyle = '#78350f'; runtime.ctx.fillRect(pxp-11, pyp-bob-17, 22, 3.5);
+            runtime.ctx.fillStyle = '#f59e0b'; runtime.ctx.fillRect(pxp-10, pyp-bob-16.5, 20, 2);
+            // Headlamp lens
+            runtime.ctx.fillStyle = '#451a03'; runtime.ctx.fillRect(pxp-3, pyp-bob-21, 6, 5);
+            runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillRect(pxp-2, pyp-bob-20, 4, 3);
+        }
         if (runtime.mpState.scene === 'town') {
             const myStatus = runtime.mpState.status || '';
             const nameY = myStatus ? pyp - bob - 37 : pyp - bob - 27;
@@ -682,6 +704,7 @@ export function installRender(runtime) {
             const offsetY = Math.floor(h / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
             const ctx = runtime.ctx;
             const T = runtime.TILE_SIZE;
+            ctx.imageSmoothingEnabled = false;
             ctx.fillStyle = '#0d0907'; ctx.fillRect(0, 0, w, h);
             const startX = Math.max(0, Math.floor(-offsetX / T) - 1), endX = Math.min(runtime.MAP_W - 1, Math.ceil((w - offsetX) / T) + 1);
             const startY = Math.max(0, Math.floor(-offsetY / T) - 1), endY = Math.min(runtime.MAP_H - 1, Math.ceil((h - offsetY) / T) + 1);
@@ -696,7 +719,9 @@ export function installRender(runtime) {
                     const variant = Math.floor(seeded(x, y, 5) * MINE_VARIANTS);
 
                     if (t === runtime.TILE.FLOOR || t === runtime.TILE.CLAY_FLOOR) {
-                        ctx.drawImage(getMineTileSprite(t, variant), px, py);
+                        const floorKey = `${t === runtime.TILE.CLAY_FLOOR ? 'floor-clay' : 'floor-dirt'}-${variant}`;
+                        const floorPng = getMinePng(floorKey);
+                        ctx.drawImage(floorPng || getMineTileSprite(t, variant), px, py, T, T);
 
                         // Ambient occlusion shadows cast onto floors by adjacent solid walls
                         if (isSolidAt(x, y - 1)) {
@@ -724,30 +749,46 @@ export function installRender(runtime) {
                             drawMineProp(ctx, x, y, px, py, T, seed, runtime.globalTime);
                         }
                     } else if (t === runtime.TILE.CORE) {
-                        // Ancient carved stone plinth + pulsing cyan core
-                        ctx.fillStyle = '#24292e'; ctx.fillRect(px, py, T, T);
-                        ctx.fillStyle = '#3f4750'; ctx.fillRect(px + 2, py + 2, T - 4, T - 4);
-                        ctx.fillStyle = '#155e75'; ctx.fillRect(px + 5, py + 5, T - 10, T - 10);
+                        const corePng = getMinePng('core-cube');
                         const pulse = Math.sin(runtime.globalTime * 3.5) * 3;
-                        ctx.fillStyle = 'rgba(34, 211, 238, 0.28)';
-                        ctx.beginPath(); ctx.arc(px + 20, py + 20, 20 + pulse, 0, Math.PI * 2); ctx.fill();
-                        ctx.fillStyle = '#22d3ee'; ctx.fillRect(px + 8 - pulse * 0.3, py + 8 - pulse * 0.3, 24 + pulse * 0.6, 24 + pulse * 0.6);
-                        ctx.fillStyle = '#cffafe'; ctx.fillRect(px + 13, py + 13, 14, 14);
-                        ctx.fillStyle = '#f0f9ff'; ctx.fillRect(px + 16, py + 16, 6, 6);
-                        // Corner brass/stone rivets
-                        ctx.fillStyle = '#94a3b8';
-                        ctx.fillRect(px + 3, py + 3, 4, 4); ctx.fillRect(px + T - 7, py + 3, 4, 4);
-                        ctx.fillRect(px + 3, py + T - 7, 4, 4); ctx.fillRect(px + T - 7, py + T - 7, 4, 4);
+                        if (corePng) {
+                            const floorBg = getMinePng('floor-dirt-0');
+                            if (floorBg) ctx.drawImage(floorBg, px, py, T, T);
+                            ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
+                            ctx.beginPath(); ctx.arc(px + 20, py + 18, 20 + pulse, 0, Math.PI * 2); ctx.fill();
+                            ctx.drawImage(corePng, px, py, T, T);
+                        } else {
+                            // Ancient carved stone plinth + pulsing cyan core
+                            ctx.fillStyle = '#24292e'; ctx.fillRect(px, py, T, T);
+                            ctx.fillStyle = '#3f4750'; ctx.fillRect(px + 2, py + 2, T - 4, T - 4);
+                            ctx.fillStyle = '#155e75'; ctx.fillRect(px + 5, py + 5, T - 10, T - 10);
+                            ctx.fillStyle = 'rgba(34, 211, 238, 0.28)';
+                            ctx.beginPath(); ctx.arc(px + 20, py + 20, 20 + pulse, 0, Math.PI * 2); ctx.fill();
+                            ctx.fillStyle = '#22d3ee'; ctx.fillRect(px + 8 - pulse * 0.3, py + 8 - pulse * 0.3, 24 + pulse * 0.6, 24 + pulse * 0.6);
+                            ctx.fillStyle = '#cffafe'; ctx.fillRect(px + 13, py + 13, 14, 14);
+                            ctx.fillStyle = '#f0f9ff'; ctx.fillRect(px + 16, py + 16, 6, 6);
+                            // Corner brass/stone rivets
+                            ctx.fillStyle = '#94a3b8';
+                            ctx.fillRect(px + 3, py + 3, 4, 4); ctx.fillRect(px + T - 7, py + 3, 4, 4);
+                            ctx.fillRect(px + 3, py + T - 7, 4, 4); ctx.fillRect(px + T - 7, py + T - 7, 4, 4);
+                        }
                     } else {
-                        ctx.drawImage(getMineTileSprite(t, variant), px, py);
+                        const southExposed = !isSolidAt(x, y + 1);
+                        const wKey = WALL_KEY_BY_TILE[t];
+                        const wallPng = wKey ? getMinePng(`wall-${wKey}-${southExposed ? 'cliff' : 'top'}`) : null;
+                        ctx.drawImage(wallPng || getMineTileSprite(t, variant), px, py, T, T);
 
                         // Subtle creeping roots on wall faces bordering open floor
-                        if (!isSolidAt(x, y + 1) && seed > 0.78 && seed <= 0.90) {
-                            drawWallRoots(ctx, px, py, T, seed);
+                        if (southExposed && seed > 0.78 && seed <= 0.90) {
+                            const rootsPng = getMinePng('prop-roots');
+                            if (rootsPng) ctx.drawImage(rootsPng, px, py + T - 18, T, 24);
+                            else drawWallRoots(ctx, px, py, T, seed);
                         }
                         // Rare wooden support beam archway flanking floor edge
-                        if ((t === runtime.TILE.STONE || t === runtime.TILE.DIRT) && !isSolidAt(x, y + 1) && seed > 0.94) {
-                            drawTimberSupport(ctx, px, py + T, T);
+                        if ((t === runtime.TILE.STONE || t === runtime.TILE.DIRT) && southExposed && seed > 0.94) {
+                            const beamPng = getMinePng('prop-support-beam');
+                            if (beamPng) ctx.drawImage(beamPng, px, py + T - 18, T, 24);
+                            else drawTimberSupport(ctx, px, py + T, T);
                         }
 
                         // Mining crack overlay when damaged
@@ -822,17 +863,23 @@ export function installRender(runtime) {
 
             for (const sw of runtime.shockwaves) { ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, sw.life / sw.maxLife)})`; ctx.lineWidth = 6 * (sw.life / sw.maxLife); ctx.beginPath(); ctx.arc(sw.x + offsetX, sw.y + offsetY, sw.r, 0, Math.PI * 2); ctx.stroke(); }
 
-            // Torches with wooden sconce + layered flame + ambient rising ember sparks
+            // Torches with PNG sprite + warm animated flame pulse + ambient rising ember sparks
             for (const t of runtime.torches) {
                 const tx = Math.floor(t.x + offsetX), ty = Math.floor(t.y + offsetY), f = Math.sin(runtime.globalTime * 12 + t.phase) * 1.5;
-                ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(tx, ty + 9, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#451a03'; ctx.fillRect(tx - 4, ty - 4, 8, 13);
-                ctx.fillStyle = '#8b5a34'; ctx.fillRect(tx - 2.5, ty - 3, 5, 11);
-                ctx.fillStyle = '#d97706'; ctx.fillRect(tx - 5, ty - 6, 10, 3);
-                // Flame layers
-                ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.arc(tx, ty - 10 + f * 0.4, 5.5, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(tx, ty - 11 + f * 0.6, 4, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#fef08a'; ctx.fillRect(tx - 2, ty - 12 + f * 0.5, 4, 4);
+                const torchPng = getMinePng('prop-torch');
+                if (torchPng) {
+                    ctx.drawImage(torchPng, tx - 10, ty - 20, 20, 32);
+                    ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+                    ctx.fillRect(tx - 2, ty - 14 + f * 0.4, 4, 4);
+                } else {
+                    ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(tx, ty + 9, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#451a03'; ctx.fillRect(tx - 4, ty - 4, 8, 13);
+                    ctx.fillStyle = '#8b5a34'; ctx.fillRect(tx - 2.5, ty - 3, 5, 11);
+                    ctx.fillStyle = '#d97706'; ctx.fillRect(tx - 5, ty - 6, 10, 3);
+                    ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.arc(tx, ty - 10 + f * 0.4, 5.5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(tx, ty - 11 + f * 0.6, 4, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fef08a'; ctx.fillRect(tx - 2, ty - 12 + f * 0.5, 4, 4);
+                }
                 // Rising ember sparks (zero-alloc deterministic)
                 for (let e = 0; e < 2; e++) {
                     const p = ((runtime.globalTime * 1.15 + t.phase + e * 0.5) % 1);
@@ -843,53 +890,57 @@ export function installRender(runtime) {
                 }
             }
 
-            // Glossy shaded Slimes & Boss Minions
+            // Glossy shaded Slimes & Boss Minions (PNG-first with crisp hit-flash & fallback)
             for (const s of runtime.slimes) {
                 const sxp = Math.floor(s.x + offsetX), syp = Math.floor(s.y + offsetY), sq = Math.sin(s.bouncePhase) * 2.5;
-                const sw = (s.isBossMinion ? 19 : 23) + sq, sh = (s.isBossMinion ? 14 : 17) - sq * 0.7;
+                const sw = (s.isBossMinion ? 22 : 28) + sq, sh = (s.isBossMinion ? 20 : 24) - sq * 0.7;
                 const isBlue = !s.isBossMinion && ((Math.floor(s.maxHp) % 2) === 1);
+                const sPng = getMinePng(s.isBossMinion ? 'slime-minion' : (isBlue ? 'slime-blue' : 'slime-green'));
+                if (sPng && s.flashTimer <= 0) {
+                    ctx.drawImage(sPng, Math.round(sxp - sw / 2), Math.round(syp + 11 - sh), Math.round(sw), Math.round(sh));
+                    if (s.hp < s.maxHp) {
+                        ctx.fillStyle = '#1c1917'; ctx.fillRect(sxp - 12, syp - sh + 2, 24, 4);
+                        ctx.fillStyle = '#f43f5e'; ctx.fillRect(sxp - 11, syp - sh + 3, 22 * Math.max(0, s.hp / s.maxHp), 2);
+                    }
+                    continue;
+                }
+                const swF = (s.isBossMinion ? 19 : 23) + sq, shF = (s.isBossMinion ? 14 : 17) - sq * 0.7;
                 const outline = isBlue ? '#0c4a6e' : '#064e3b';
                 const body = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#34d399' : (isBlue ? '#0ea5e9' : '#10b981'));
                 const bodyDark = s.flashTimer > 0 ? '#e5e7eb' : (s.isBossMinion ? '#059669' : (isBlue ? '#0284c7' : '#047857'));
                 const shine = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#d1fae5' : (isBlue ? '#bae6fd' : '#a7f3d0'));
-
-                // Slime puddle shadow
                 ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(sxp, syp + 8, s.isBossMinion ? 10 : 12.5, 5, 0, 0, Math.PI * 2); ctx.fill();
                 if (s.flashTimer > 0) {
                     const fa = Math.min(1, s.flashTimer / 0.14);
                     ctx.strokeStyle = `rgba(255, 255, 255, ${(0.72 * fa).toFixed(2)})`;
                     ctx.lineWidth = 2.5;
-                    ctx.beginPath(); ctx.ellipse(sxp, syp + 1, sw * 0.65, sh * 0.65, 0, 0, Math.PI * 2); ctx.stroke();
+                    ctx.beginPath(); ctx.ellipse(sxp, syp + 1, swF * 0.65, shF * 0.65, 0, 0, Math.PI * 2); ctx.stroke();
                 }
-                // Rounded gelatinous body with dark contour
                 ctx.fillStyle = s.flashTimer > 0 ? '#ffffff' : outline;
-                ctx.beginPath(); ctx.ellipse(sxp, syp + 6 - sh * 0.45, sw * 0.56, sh * 0.58, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.ellipse(sxp, syp + 6 - shF * 0.45, swF * 0.56, shF * 0.58, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = bodyDark;
-                ctx.beginPath(); ctx.ellipse(sxp, syp + 6 - sh * 0.42, sw * 0.49, sh * 0.50, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.ellipse(sxp, syp + 6 - shF * 0.42, swF * 0.49, shF * 0.50, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = body;
-                ctx.beginPath(); ctx.ellipse(sxp, syp + 5 - sh * 0.48, sw * 0.46, sh * 0.44, 0, 0, Math.PI * 2); ctx.fill();
-                // Glossy top-left specular highlight
+                ctx.beginPath(); ctx.ellipse(sxp, syp + 5 - shF * 0.48, swF * 0.46, shF * 0.44, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = shine;
-                ctx.beginPath(); ctx.ellipse(sxp - sw * 0.18, syp + 5 - sh * 0.72, 3.8, 2.2, -0.3, 0, Math.PI * 2); ctx.fill();
-                ctx.fillRect(sxp - sw * 0.28, syp + 5 - sh * 0.56, 2, 2);
+                ctx.beginPath(); ctx.ellipse(sxp - swF * 0.18, syp + 5 - shF * 0.72, 3.8, 2.2, -0.3, 0, Math.PI * 2); ctx.fill();
+                ctx.fillRect(sxp - swF * 0.28, syp + 5 - shF * 0.56, 2, 2);
                 if (s.isBossMinion && s.flashTimer <= 0) {
-                    ctx.fillStyle = '#92400e'; ctx.fillRect(sxp - 5, syp + 5 - sh - 6, 10, 5);
-                    ctx.fillStyle = '#facc15'; ctx.fillRect(sxp - 4, syp + 5 - sh - 5, 8, 4);
-                    ctx.fillStyle = '#fef08a'; ctx.fillRect(sxp - 1, syp + 5 - sh - 7, 2, 2);
+                    ctx.fillStyle = '#92400e'; ctx.fillRect(sxp - 5, syp + 5 - shF - 6, 10, 5);
+                    ctx.fillStyle = '#facc15'; ctx.fillRect(sxp - 4, syp + 5 - shF - 5, 8, 4);
+                    ctx.fillStyle = '#fef08a'; ctx.fillRect(sxp - 1, syp + 5 - shF - 7, 2, 2);
                 }
                 if (s.flashTimer <= 0) {
-                    ctx.fillStyle = outline;
-                    ctx.fillRect(sxp - 5, syp - 2, 3, 4); ctx.fillRect(sxp + 2, syp - 2, 3, 4);
-                    ctx.fillStyle = '#fff';
-                    ctx.fillRect(sxp - 4, syp - 2, 1.5, 1.5); ctx.fillRect(sxp + 3, syp - 2, 1.5, 1.5);
+                    ctx.fillStyle = outline; ctx.fillRect(sxp - 5, syp - 2, 3, 4); ctx.fillRect(sxp + 2, syp - 2, 3, 4);
+                    ctx.fillStyle = '#fff'; ctx.fillRect(sxp - 4, syp - 2, 1.5, 1.5); ctx.fillRect(sxp + 3, syp - 2, 1.5, 1.5);
                 }
                 if (s.hp < s.maxHp) {
-                    ctx.fillStyle = '#1c1917'; ctx.fillRect(sxp - 12, syp - sh - 10, 24, 4);
-                    ctx.fillStyle = '#f43f5e'; ctx.fillRect(sxp - 11, syp - sh - 9, 22 * Math.max(0, s.hp / s.maxHp), 2);
+                    ctx.fillStyle = '#1c1917'; ctx.fillRect(sxp - 12, syp - shF - 10, 24, 4);
+                    ctx.fillStyle = '#f43f5e'; ctx.fillRect(sxp - 11, syp - shF - 9, 22 * Math.max(0, s.hp / s.maxHp), 2);
                 }
             }
 
-            // King Slime boss with rich layered shading, ornate crown & pulsing shield aura
+            // King Slime boss with PNG sprite, enraged rim, hit-flash & pulsing shield aura
             if (runtime.boss) {
                 const bx = Math.floor(runtime.boss.x + offsetX), byGround = Math.floor(runtime.boss.y + offsetY), by = byGround - Math.floor(runtime.boss.jumpHeight);
                 const isTelegraph = runtime.boss.state === 'telegraph';
@@ -905,51 +956,42 @@ export function installRender(runtime) {
                     ctx.beginPath(); ctx.ellipse(bx, byGround + 16, 38 + ep * 4, 15 + ep * 2, 0, 0, Math.PI * 2); ctx.stroke();
                     ctx.restore();
                 }
-                if (runtime.boss.flashTimer > 0) {
-                    const ba = Math.min(1, runtime.boss.flashTimer / 0.14);
-                    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.82 * ba).toFixed(2)})`;
-                    ctx.lineWidth = 3.5;
-                    ctx.beginPath(); ctx.ellipse(bx, by - 4, bw * 0.62, bh * 0.67, 0, 0, Math.PI * 2); ctx.stroke();
+                const bossPng = getMinePng('king-slime');
+                if (bossPng && runtime.boss.flashTimer <= 0) {
+                    const drawW = Math.round(72 + sq * 0.9);
+                    const drawH = Math.round(76 - sq * 0.6);
+                    ctx.drawImage(bossPng, Math.round(bx - drawW / 2), Math.round(by + 26 - drawH), drawW, drawH);
+                } else {
+                    if (runtime.boss.flashTimer > 0) {
+                        const ba = Math.min(1, runtime.boss.flashTimer / 0.14);
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.82 * ba).toFixed(2)})`;
+                        ctx.lineWidth = 3.5;
+                        ctx.beginPath(); ctx.ellipse(bx, by - 4, bw * 0.62, bh * 0.67, 0, 0, Math.PI * 2); ctx.stroke();
+                    }
+                    const outline = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#450a0a' : '#022c22');
+                    const bodyDark = runtime.boss.flashTimer > 0 ? '#fef9c3' : (isEnraged ? '#065f46' : '#047857');
+                    const bodyMid = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#059669' : '#10b981');
+                    const bodyShine = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#fecdd3' : '#a7f3d0');
+                    ctx.fillStyle = outline; ctx.beginPath(); ctx.ellipse(bx, by + 14 - bh * 0.45, bw * 0.55, bh * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = bodyDark; ctx.beginPath(); ctx.ellipse(bx, by + 14 - bh * 0.43, bw * 0.50, bh * 0.50, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = bodyMid; ctx.beginPath(); ctx.ellipse(bx, by + 12 - bh * 0.48, bw * 0.45, bh * 0.43, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = bodyShine;
+                    ctx.beginPath(); ctx.ellipse(bx - bw * 0.2, by + 12 - bh * 0.72, 9, 4.5, -0.35, 0, Math.PI * 2); ctx.fill();
+                    ctx.beginPath(); ctx.ellipse(bx - bw * 0.3, by + 14 - bh * 0.52, 3.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+                    if (runtime.boss.flashTimer <= 0) {
+                        ctx.fillStyle = outline; ctx.fillRect(bx - 14, by - 6, 10, 11); ctx.fillRect(bx + 4, by - 6, 10, 11);
+                        ctx.fillStyle = isEnraged ? '#fecdd3' : '#fef08a'; ctx.fillRect(bx - 13, by - 5, 8, 9); ctx.fillRect(bx + 5, by - 5, 8, 9);
+                        ctx.fillStyle = isEnraged ? '#e11d48' : '#f43f5e'; ctx.fillRect(bx - 11, by - 2, 4, 4); ctx.fillRect(bx + 7, by - 2, 4, 4);
+                        ctx.fillStyle = outline; ctx.fillRect(bx - 14, by - 8, 9, 2); ctx.fillRect(bx + 5, by - 8, 9, 2);
+                    }
+                    const crownY = by + 14 - bh - 18;
+                    ctx.fillStyle = '#78350f'; ctx.fillRect(bx - 17, crownY + 7, 34, 10);
+                    ctx.fillRect(bx - 17, crownY - 1, 9, 10); ctx.fillRect(bx - 5, crownY - 4, 10, 13); ctx.fillRect(bx + 8, crownY - 1, 9, 10);
+                    ctx.fillStyle = '#eab308'; ctx.fillRect(bx - 16, crownY + 8, 32, 8);
+                    ctx.fillRect(bx - 16, crownY, 7, 10); ctx.fillRect(bx - 4, crownY - 3, 8, 13); ctx.fillRect(bx + 9, crownY, 7, 10);
+                    ctx.fillStyle = '#fef08a'; ctx.fillRect(bx - 15, crownY + 8, 30, 2); ctx.fillRect(bx - 2, crownY + 2, 4, 4);
+                    ctx.fillStyle = '#f43f5e'; ctx.fillRect(bx - 13, crownY + 10, 4, 4); ctx.fillRect(bx + 9, crownY + 10, 4, 4);
                 }
-                const outline = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#450a0a' : '#022c22');
-                const bodyDark = runtime.boss.flashTimer > 0 ? '#fef9c3' : (isEnraged ? '#065f46' : '#047857');
-                const bodyMid = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#059669' : '#10b981');
-                const bodyShine = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#fecdd3' : '#a7f3d0');
-                // Rounded royal gelatinous silhouette
-                ctx.fillStyle = outline;
-                ctx.beginPath(); ctx.ellipse(bx, by + 14 - bh * 0.45, bw * 0.55, bh * 0.56, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = bodyDark;
-                ctx.beginPath(); ctx.ellipse(bx, by + 14 - bh * 0.43, bw * 0.50, bh * 0.50, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = bodyMid;
-                ctx.beginPath(); ctx.ellipse(bx, by + 12 - bh * 0.48, bw * 0.45, bh * 0.43, 0, 0, Math.PI * 2); ctx.fill();
-                // Glossy highlights
-                ctx.fillStyle = bodyShine;
-                ctx.beginPath(); ctx.ellipse(bx - bw * 0.2, by + 12 - bh * 0.72, 9, 4.5, -0.35, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.ellipse(bx - bw * 0.3, by + 14 - bh * 0.52, 3.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-                if (runtime.boss.flashTimer <= 0) {
-                    ctx.fillStyle = outline;
-                    ctx.fillRect(bx - 14, by - 6, 10, 11); ctx.fillRect(bx + 4, by - 6, 10, 11);
-                    ctx.fillStyle = isEnraged ? '#fecdd3' : '#fef08a';
-                    ctx.fillRect(bx - 13, by - 5, 8, 9); ctx.fillRect(bx + 5, by - 5, 8, 9);
-                    ctx.fillStyle = isEnraged ? '#e11d48' : '#f43f5e';
-                    ctx.fillRect(bx - 11, by - 2, 4, 4); ctx.fillRect(bx + 7, by - 2, 4, 4);
-                    // Angry brow lines
-                    ctx.fillStyle = outline;
-                    ctx.fillRect(bx - 14, by - 8, 9, 2); ctx.fillRect(bx + 5, by - 8, 9, 2);
-                }
-                // Ornate jeweled golden crown
-                const crownY = by + 14 - bh - 18;
-                ctx.fillStyle = '#78350f';
-                ctx.fillRect(bx - 17, crownY + 7, 34, 10);
-                ctx.fillRect(bx - 17, crownY - 1, 9, 10); ctx.fillRect(bx - 5, crownY - 4, 10, 13); ctx.fillRect(bx + 8, crownY - 1, 9, 10);
-                ctx.fillStyle = '#eab308';
-                ctx.fillRect(bx - 16, crownY + 8, 32, 8);
-                ctx.fillRect(bx - 16, crownY, 7, 10); ctx.fillRect(bx - 4, crownY - 3, 8, 13); ctx.fillRect(bx + 9, crownY, 7, 10);
-                ctx.fillStyle = '#fef08a';
-                ctx.fillRect(bx - 15, crownY + 8, 30, 2);
-                ctx.fillRect(bx - 2, crownY + 2, 4, 4);
-                ctx.fillStyle = '#f43f5e';
-                ctx.fillRect(bx - 13, crownY + 10, 4, 4); ctx.fillRect(bx + 9, crownY + 10, 4, 4);
                 if (runtime.hasBossMinionsAlive()) {
                     const sp = 0.75 + Math.sin(runtime.globalTime * 10) * 0.25;
                     ctx.save();
