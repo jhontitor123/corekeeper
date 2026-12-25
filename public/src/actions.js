@@ -1,0 +1,327 @@
+export function installActions(runtime) {
+    runtime.switchScene = function(target) {
+
+        if (target === 'mine' && runtime.mpState.scene !== 'mine') {
+            runtime.mpState.scene = 'mine'; runtime.mpState.portalCooldown = 1.2;
+            if (window.leaveTownPresence) window.leaveTownPresence();
+            if (runtime.mpState.mineBackupPos) { runtime.player.x = runtime.mpState.mineBackupPos.x; runtime.player.y = runtime.mpState.mineBackupPos.y; }
+            else { const cx = Math.floor(runtime.MAP_W / 2), cy = Math.floor(runtime.MAP_H / 2); runtime.player.x = (cx + 0.5) * runtime.TILE_SIZE; runtime.player.y = (cy + 2.5) * runtime.TILE_SIZE; }
+            runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y;
+            runtime.hudSceneBadge.textContent = 'MINE (Solo Instance)';
+            runtime.btnSceneToggle.textContent = 'TOWN';
+            runtime.btnSceneToggle.classList.remove('hidden');
+            runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
+            runtime.SFX.portal(); runtime.showToast('Entered Solo Mine Instance!');
+        } else if (target === 'town' && runtime.mpState.scene !== 'town') {
+            if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
+            runtime.mpState.scene = 'town'; runtime.mpState.portalCooldown = 1.2;
+            runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
+            runtime.player.x = (runtime.TOWN_W / 2) * runtime.TILE_SIZE; runtime.player.y = (runtime.TOWN_H / 2 + 2) * runtime.TILE_SIZE;
+            runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y;
+            runtime.bossHud.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
+            runtime.hudSceneBadge.textContent = `TOWN (Online: ${Math.max(1, runtime.mpState.townOnlineCount)})`;
+            runtime.btnSceneToggle.classList.add('hidden');
+            if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, true);
+            if (window.saveGameToCloud) window.saveGameToCloud(true);
+            runtime.SFX.portal(); runtime.showToast('Entered Town Lobby!');
+        }
+
+    };
+
+    runtime.spawnParticles = function(x, y, color, count, speedScale = 1) {
+
+        for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2, sp = (40 + Math.random() * 110) * speedScale;
+            runtime.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, size: 3 + Math.random() * 4, color, life: 0.35 + Math.random() * 0.3, maxLife: 0.65 });
+        }
+
+    };
+
+    runtime.spawnDropText = function(x, y, text, color) {
+     runtime.floatingDrops.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+    };
+
+    runtime.placeTorchAtPlayerOrCursor = function(preferCursor) {
+
+        if (runtime.inventory.torches <= 0) return runtime.showToast('No torches! Craft more.');
+        let px = runtime.player.x, py = runtime.player.y;
+        if (preferCursor) {
+            const tx = runtime.mouse.tileX, ty = runtime.mouse.tileY;
+            const d = Math.hypot((tx + 0.5) * runtime.TILE_SIZE - runtime.player.x, (ty + 0.5) * runtime.TILE_SIZE - runtime.player.y) / runtime.TILE_SIZE;
+            if (tx >= 0 && tx < runtime.MAP_W && ty >= 0 && ty < runtime.MAP_H && runtime.isFloorTile(runtime.map[ty][tx]) && d <= runtime.MINE_RANGE + 0.5) { px = (tx + 0.5) * runtime.TILE_SIZE; py = (ty + 0.5) * runtime.TILE_SIZE; }
+        }
+        if (!runtime.torches.some(t => Math.hypot(t.x - px, t.y - py) < 18)) { runtime.torches.push({ x: px, y: py, phase: Math.random() * 10 }); runtime.inventory.torches--; runtime.SFX.torchPlace(); runtime.updateHUD(); runtime.spawnParticles(px, py, '#fb923c', 6); }
+
+    };
+
+    runtime.isSolid = function(px, py) {
+
+        const tx = Math.floor(px / runtime.TILE_SIZE), ty = Math.floor(py / runtime.TILE_SIZE);
+        if (tx < 0 || ty < 0 || tx >= runtime.MAP_W || ty >= runtime.MAP_H) return true;
+        return runtime.TILE_DATA[runtime.map[ty][tx]].solid;
+
+    };
+
+    runtime.moveEntityWithCollision = function(ent, dx, dy) {
+
+        if (runtime.mpState.scene === 'town') {
+            const min = runtime.TILE_SIZE + ent.radius;
+            ent.x = Math.max(min, Math.min((runtime.TOWN_W - 1) * runtime.TILE_SIZE - ent.radius, ent.x + dx));
+            ent.y = Math.max(min, Math.min((runtime.TOWN_H - 1) * runtime.TILE_SIZE - ent.radius, ent.y + dy));
+            return;
+        }
+        const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
+        if (!runtime.isSolid(nx - r, ent.y - r) && !runtime.isSolid(nx + r, ent.y - r) && !runtime.isSolid(nx - r, ent.y + r) && !runtime.isSolid(nx + r, ent.y + r)) ent.x = nx;
+        if (!runtime.isSolid(ent.x - r, ny - r) && !runtime.isSolid(ent.x + r, ny - r) && !runtime.isSolid(ent.x - r, ny + r) && !runtime.isSolid(ent.x + r, ny + r)) ent.y = ny;
+
+    };
+
+    runtime.getActiveMiningTarget = function() {
+
+        if (runtime.mpState.scene !== 'mine') return null;
+        if (runtime.touchMine.buttonHeld) {
+            const fx = Math.floor((runtime.player.x + runtime.player.dir.x * runtime.TILE_SIZE * 0.95) / runtime.TILE_SIZE);
+            const fy = Math.floor((runtime.player.y + runtime.player.dir.y * runtime.TILE_SIZE * 0.95) / runtime.TILE_SIZE);
+            if (fx >= 0 && fy >= 0 && fx < runtime.MAP_W && fy < runtime.MAP_H && !runtime.isFloorTile(runtime.map[fy][fx]) && runtime.map[fy][fx] !== runtime.TILE.CORE) return { x: fx, y: fy };
+        }
+        const tx = runtime.mouse.tileX, ty = runtime.mouse.tileY;
+        if (tx >= 0 && ty >= 0 && tx < runtime.MAP_W && ty < runtime.MAP_H) {
+            const dist = Math.hypot((tx + 0.5) * runtime.TILE_SIZE - runtime.player.x, (ty + 0.5) * runtime.TILE_SIZE - runtime.player.y) / runtime.TILE_SIZE;
+            if (dist <= runtime.MINE_RANGE && !runtime.isFloorTile(runtime.map[ty][tx]) && runtime.map[ty][tx] !== runtime.TILE.CORE) return { x: tx, y: ty };
+        }
+        return null;
+
+    };
+
+    runtime.canMineTile = function(type) {
+     return (runtime.TILE_DATA[type]?.tier ?? 0) <= (runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0) + 1;
+    };
+
+    runtime.findAttackableEnemy = function() {
+
+        if (runtime.mpState.scene !== 'mine') return null;
+        let bestMinion = null, bestMinionDist = runtime.ATTACK_RANGE * runtime.TILE_SIZE;
+        for (const s of runtime.slimes) if (s.isBossMinion) { const d = Math.hypot(s.x - runtime.player.x, s.y - runtime.player.y); if (d <= bestMinionDist) { bestMinionDist = d; bestMinion = s; } }
+        if (bestMinion) return { kind: 'slime', ent: bestMinion };
+        if (runtime.boss && Math.hypot(runtime.boss.x - runtime.player.x, runtime.boss.y - runtime.player.y) <= runtime.ATTACK_RANGE * runtime.TILE_SIZE + runtime.boss.radius * 0.65 && runtime.boss.state !== 'jump') return { kind: 'boss', ent: runtime.boss };
+        let best = null, bestDist = runtime.ATTACK_RANGE * runtime.TILE_SIZE;
+        for (const s of runtime.slimes) { const d = Math.hypot(s.x - runtime.player.x, s.y - runtime.player.y); if (d <= bestDist) { bestDist = d; best = s; } }
+        return best ? { kind: 'slime', ent: best } : null;
+
+    };
+
+    runtime.damagePlayer = function(amount, sourceX, sourceY, knockStrength = 240) {
+
+        if (runtime.player.iFrames > 0 || runtime.mpState.scene !== 'mine') return;
+        if (runtime.mpState.recallTimer > 0) { runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall interrupted by hit!'); }
+        runtime.player.hp -= amount; runtime.player.iFrames = 0.85;
+        const a = Math.atan2(runtime.player.y - sourceY, runtime.player.x - sourceX);
+        runtime.player.knockVx = Math.cos(a) * knockStrength; runtime.player.knockVy = Math.sin(a) * knockStrength;
+        runtime.SFX.playerHit(); runtime.spawnParticles(runtime.player.x, runtime.player.y, '#fb7185', 8);
+        runtime.spawnDropText(runtime.player.x, runtime.player.y - 18, `-${amount}`, '#fb7185');
+        runtime.camera.shake = Math.max(runtime.camera.shake, 5.5); runtime.updateHUD();
+        if (runtime.player.hp <= 0) runtime.respawnPlayer();
+
+    };
+
+    runtime.respawnPlayer = function() {
+
+        const cx = Math.floor(runtime.MAP_W / 2), cy = Math.floor(runtime.MAP_H / 2);
+        runtime.player.x = (cx + 0.5) * runtime.TILE_SIZE; runtime.player.y = (cy + 2.5) * runtime.TILE_SIZE;
+        runtime.player.hp = runtime.player.maxHp; runtime.player.iFrames = 1.5; runtime.player.knockVx = 0; runtime.player.knockVy = 0;
+        runtime.spawnParticles(runtime.player.x, runtime.player.y, '#22d3ee', 16); runtime.showToast('Respawned at the Core!'); runtime.updateHUD();
+
+    };
+
+    runtime.defeatBoss = function() {
+
+        const bx = runtime.boss.x, by = runtime.boss.y; runtime.boss = null;
+        runtime.bossHud.classList.add('hidden'); runtime.bossShieldBadge.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
+        runtime.inventory.crowns++; runtime.inventory.gel += 12; runtime.inventory.ore += 8; runtime.SFX.victory();
+        runtime.spawnParticles(bx, by, '#34d399', 36, 1.8); runtime.spawnParticles(bx, by, '#facc15', 24, 1.6);
+        runtime.spawnDropText(bx, by - 24, '+12 Gel  +8 Ore', '#facc15'); runtime.spawnDropText(bx, by - 44, '👑 CROWN TROPHY!', '#fde047');
+        runtime.camera.shake = 10; runtime.updateHUD(); runtime.showToast('🎉 VICTORY! King Slime Defeated! (+👑 Crown)', 3500);
+
+    };
+
+    runtime.updateBoss = function(dt) {
+
+        if (!runtime.boss || runtime.mpState.scene !== 'mine') { runtime.bossHud.classList.add('hidden'); runtime.bossShieldBadge.classList.add('hidden'); runtime.hudCompass.classList.add('hidden'); return; }
+        const shielded = runtime.hasBossMinionsAlive(), dx = runtime.boss.x - runtime.player.x, dy = runtime.boss.y - runtime.player.y;
+        const distPx = Math.hypot(dx, dy), distTiles = Math.round(distPx / runtime.TILE_SIZE);
+        runtime.hudCompass.classList.remove('hidden');
+        runtime.compassArrow.style.transform = `rotate(${Math.atan2(dy, dx) * (180 / Math.PI)}deg)`;
+        runtime.compassDist.textContent = `BOSS: ${distTiles}t`;
+        if (distTiles <= 10) {
+            runtime.bossHud.classList.remove('hidden');
+            runtime.bossHpBar.style.width = `${Math.max(0, Math.min(100, (runtime.boss.hp / runtime.boss.maxHp) * 100))}%`;
+            runtime.bossHpText.textContent = `${Math.ceil(runtime.boss.hp)} / ${runtime.boss.maxHp}`;
+            runtime.bossShieldBadge.classList.toggle('hidden', !shielded);
+        } else runtime.bossHud.classList.add('hidden');
+
+        runtime.boss.bouncePhase += dt * 4.5;
+        if (runtime.boss.flashTimer > 0) runtime.boss.flashTimer = Math.max(0, runtime.boss.flashTimer - dt);
+        if (Math.abs(runtime.boss.knockVx) > 1 || Math.abs(runtime.boss.knockVy) > 1) {
+            runtime.moveEntityWithCollision(runtime.boss, runtime.boss.knockVx * dt, runtime.boss.knockVy * dt);
+            runtime.boss.knockVx *= Math.pow(0.001, dt); runtime.boss.knockVy *= Math.pow(0.001, dt);
+        }
+        if (distTiles > 12) return;
+        if (runtime.boss.state === 'hop') {
+            runtime.boss.stateTimer -= dt;
+            const a = Math.atan2(runtime.player.y - runtime.boss.y, runtime.player.x - runtime.boss.x);
+            const sp = 58 + Math.max(0, Math.sin(runtime.boss.bouncePhase)) * 28;
+            runtime.moveEntityWithCollision(runtime.boss, Math.cos(a) * sp * dt, Math.sin(a) * sp * dt);
+            if (distPx < runtime.player.radius + runtime.boss.radius) runtime.damagePlayer(18, runtime.boss.x, runtime.boss.y, 280);
+            if (runtime.boss.stateTimer <= 0) { runtime.boss.state = 'telegraph'; runtime.boss.stateTimer = 1.0; runtime.boss.targetX = runtime.player.x; runtime.boss.targetY = runtime.player.y; runtime.boss.startX = runtime.boss.x; runtime.boss.startY = runtime.boss.y; }
+        } else if (runtime.boss.state === 'telegraph') {
+            runtime.boss.stateTimer -= dt; if (runtime.boss.stateTimer <= 0) { runtime.boss.state = 'jump'; runtime.boss.jumpProgress = 0; }
+        } else if (runtime.boss.state === 'jump') {
+            runtime.boss.jumpProgress += dt * 1.9;
+            const t = Math.min(1, runtime.boss.jumpProgress);
+            runtime.boss.x = runtime.boss.startX + (runtime.boss.targetX - runtime.boss.startX) * t;
+            runtime.boss.y = runtime.boss.startY + (runtime.boss.targetY - runtime.boss.startY) * t;
+            runtime.boss.jumpHeight = Math.sin(t * Math.PI) * 95;
+            if (t >= 1) {
+                runtime.boss.jumpHeight = 0; runtime.boss.state = 'hop'; runtime.boss.stateTimer = 2.6;
+                runtime.SFX.bossSlam(); runtime.camera.shake = Math.max(runtime.camera.shake, 9);
+                runtime.shockwaves.push({ x: runtime.boss.x, y: runtime.boss.y, r: 10, maxR: 110, life: 0.45, maxLife: 0.45 });
+                runtime.spawnParticles(runtime.boss.x, runtime.boss.y, '#34d399', 26, 1.5);
+                if (Math.hypot(runtime.player.x - runtime.boss.x, runtime.player.y - runtime.boss.y) < 105) runtime.damagePlayer(24, runtime.boss.x, runtime.boss.y, 340);
+            }
+        }
+
+    };
+
+    runtime.update = function(dt) {
+
+        try {
+            runtime.globalTime += dt;
+            if (runtime.mpState.portalCooldown > 0) runtime.mpState.portalCooldown = Math.max(0, runtime.mpState.portalCooldown - dt);
+            if (runtime.mpState.scene === 'menu') return;
+            if (runtime.player.iFrames > 0) runtime.player.iFrames = Math.max(0, runtime.player.iFrames - dt);
+            if (runtime.player.attackCooldown > 0) runtime.player.attackCooldown = Math.max(0, runtime.player.attackCooldown - dt);
+            if (runtime.mineSfxCooldown > 0) runtime.mineSfxCooldown = Math.max(0, runtime.mineSfxCooldown - dt);
+            if (runtime.mineWarnCooldown > 0) runtime.mineWarnCooldown = Math.max(0, runtime.mineWarnCooldown - dt);
+
+            let mx = 0, my = 0;
+            if (runtime.keys['KeyW'] || runtime.keys['ArrowUp']) my -= 1;
+            if (runtime.keys['KeyS'] || runtime.keys['ArrowDown']) my += 1;
+            if (runtime.keys['KeyA'] || runtime.keys['ArrowLeft']) mx -= 1;
+            if (runtime.keys['KeyD'] || runtime.keys['ArrowRight']) mx += 1;
+            if (runtime.joystick.active && (Math.abs(runtime.joystick.dx) > 0.08 || Math.abs(runtime.joystick.dy) > 0.08)) { mx = runtime.joystick.dx; my = runtime.joystick.dy; }
+
+            const mag = Math.hypot(mx, my);
+            if (mag > 0.01) {
+                if (mag > 1) { mx /= mag; my /= mag; }
+                runtime.player.dir.x = mx / Math.max(0.01, Math.hypot(mx, my)); runtime.player.dir.y = my / Math.max(0.01, Math.hypot(mx, my));
+                runtime.player.walkTime += dt * 10; runtime.moveEntityWithCollision(runtime.player, mx * runtime.player.speed * dt, my * runtime.player.speed * dt);
+            } else runtime.player.walkTime = 0;
+
+            if (Math.abs(runtime.player.knockVx) > 1 || Math.abs(runtime.player.knockVy) > 1) {
+                runtime.moveEntityWithCollision(runtime.player, runtime.player.knockVx * dt, runtime.player.knockVy * dt);
+                runtime.player.knockVx *= Math.pow(0.001, dt); runtime.player.knockVy *= Math.pow(0.001, dt);
+            }
+
+            runtime.camera.x += (runtime.player.x - runtime.camera.x) * Math.min(1, dt * 8);
+            runtime.camera.y += (runtime.player.y - runtime.camera.y) * Math.min(1, dt * 8);
+            if (runtime.camera.shake > 0) runtime.camera.shake = Math.max(0, runtime.camera.shake - dt * 18);
+            runtime.mouse.worldX = runtime.mouse.screenX + runtime.camera.x - runtime.canvas.width / 2;
+            runtime.mouse.worldY = runtime.mouse.screenY + runtime.camera.y - runtime.canvas.height / 2;
+            runtime.mouse.tileX = Math.floor(runtime.mouse.worldX / runtime.TILE_SIZE); runtime.mouse.tileY = Math.floor(runtime.mouse.worldY / runtime.TILE_SIZE);
+
+            if (runtime.mpState.scene === 'town') {
+                if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, false);
+                const px = (runtime.PORTAL_TILE.x + 0.5) * runtime.TILE_SIZE, py = (runtime.PORTAL_TILE.y + 0.5) * runtime.TILE_SIZE;
+                if (runtime.mpState.portalCooldown <= 0 && Math.hypot(runtime.player.x - px, runtime.player.y - py) < runtime.TILE_SIZE * 0.85) runtime.switchScene('mine');
+                return;
+            }
+
+            if (runtime.mpState.recallTimer > 0) {
+                runtime.mpState.recallTimer -= dt;
+                runtime.recallBar.style.width = `${Math.max(0, Math.min(1, 1 - runtime.mpState.recallTimer / runtime.mpState.recallDuration)) * 100}%`;
+                runtime.recallText.textContent = `${Math.max(0, runtime.mpState.recallTimer).toFixed(1)}s`;
+                if (runtime.mpState.recallTimer <= 0) { runtime.switchScene('town'); return; }
+            }
+
+            const target = runtime.getActiveMiningTarget(), enemyTarget = runtime.findAttackableEnemy();
+            const isMiningInput = runtime.mouse.leftDown || runtime.touchMine.canvasActive || runtime.touchMine.buttonHeld;
+            const pick = runtime.PICKAXES[runtime.player.pickaxeTier];
+
+            if (isMiningInput && enemyTarget) {
+                runtime.player.swingTime += dt * 18;
+                if (runtime.player.attackCooldown <= 0) {
+                    runtime.player.attackCooldown = runtime.ATTACK_COOLDOWN;
+                    const ent = enemyTarget.ent;
+                    if (enemyTarget.kind === 'boss' && runtime.hasBossMinionsAlive()) {
+                        runtime.SFX.mineReject(); runtime.spawnDropText(ent.x, ent.y - 36, 'SHIELDED! Kill minions!', '#67e8f9');
+                    } else {
+                        ent.hp -= pick.damage; ent.flashTimer = 0.14;
+                        const a = Math.atan2(ent.y - runtime.player.y, ent.x - runtime.player.x), kb = enemyTarget.kind === 'boss' ? 95 : 260;
+                        ent.knockVx = Math.cos(a) * kb; ent.knockVy = Math.sin(a) * kb;
+                        runtime.SFX.slimeHit(); runtime.spawnParticles(ent.x, ent.y, '#34d399', 7);
+                        runtime.spawnDropText(ent.x, ent.y - (enemyTarget.kind === 'boss' ? 32 : 16), `-${pick.damage}`, '#fef08a');
+                        runtime.camera.shake = Math.max(runtime.camera.shake, 3);
+                        if (enemyTarget.kind === 'boss' && ent.hp > 0 && ent.nextSpawnHpPct >= 10 && (ent.hp / ent.maxHp) * 100 <= ent.nextSpawnHpPct) { ent.nextSpawnHpPct -= 10; runtime.spawnBossMinions(); }
+                        if (ent.hp <= 0) {
+                            if (enemyTarget.kind === 'boss') runtime.defeatBoss();
+                            else {
+                                const wasMinion = ent.isBossMinion === true;
+                                runtime.slimes.splice(runtime.slimes.indexOf(ent), 1);
+                                const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
+                                runtime.inventory.gel += gel; runtime.SFX.slimeDefeat(); runtime.spawnParticles(ent.x, ent.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
+                                runtime.spawnDropText(ent.x, ent.y - 10, `+${gel} Slime Gel`, '#34d399'); runtime.updateHUD();
+                                if (wasMinion && runtime.boss && !runtime.hasBossMinionsAlive()) { runtime.showToast('Boss Shield Broken!'); runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 44, 'SHIELD BROKEN!', '#fde047'); }
+                            }
+                        }
+                    }
+                }
+            } else if (isMiningInput && target) {
+                const tx = target.x, ty = target.y, type = runtime.map[ty][tx], data = runtime.TILE_DATA[type];
+                if (!runtime.canMineTile(type)) {
+                    runtime.player.swingTime = 0;
+                    if (runtime.mineWarnCooldown <= 0) { runtime.mineWarnCooldown = 0.65; runtime.SFX.mineReject(); runtime.spawnDropText((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, 'Pickaxe terlalu lemah!', '#f87171'); }
+                } else {
+                    const tierPenalty = (data.tier === pick.tier + 1) ? 0.4 : 1.0;
+                    runtime.player.swingTime += dt * (tierPenalty < 1 ? 10 : 14);
+                    runtime.tileHP[ty][tx] -= (95 * pick.speedMult * tierPenalty) * dt;
+                    if (runtime.mineSfxCooldown <= 0) { runtime.mineSfxCooldown = tierPenalty < 1 ? 0.22 : 0.16; runtime.SFX.mineHit(); }
+                    if (Math.random() < dt * 14) { runtime.spawnParticles((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, data.oreColor || data.topColor, 2); runtime.camera.shake = Math.max(runtime.camera.shake, 1.8); }
+                    if (runtime.tileHP[ty][tx] <= 0) {
+                        const cx = (tx + 0.5) * runtime.TILE_SIZE, cy = (ty + 0.5) * runtime.TILE_SIZE;
+                        if (type === runtime.TILE.DIRT || type === runtime.TILE.CLAY_WALL) { runtime.inventory.dirt++; runtime.spawnDropText(cx, cy, type === runtime.TILE.CLAY_WALL ? '+1 Clay' : '+1 Dirt', '#d6a27e'); }
+                        else if (type === runtime.TILE.STONE) { runtime.inventory.stone++; runtime.spawnDropText(cx, cy, '+1 Stone', '#cbd5e1'); }
+                        else if (type === runtime.TILE.COPPER || type === runtime.TILE.GOLD || type === runtime.TILE.CRYSTAL) { runtime.inventory.ore++; runtime.spawnDropText(cx, cy, type === runtime.TILE.CRYSTAL ? '+1 Crystal Ore' : (type === runtime.TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore'), type === runtime.TILE.CRYSTAL ? '#38bdf8' : '#facc15'); }
+                        runtime.SFX.mineBreak(); runtime.spawnParticles(cx, cy, data.oreColor || data.topColor, 14);
+                        runtime.setTile(tx, ty, Math.hypot(tx - Math.floor(runtime.MAP_W / 2), ty - Math.floor(runtime.MAP_H / 2)) > runtime.BIOME2_RADIUS ? runtime.TILE.CLAY_FLOOR : runtime.TILE.FLOOR);
+                        runtime.camera.shake = 4.2; runtime.updateHUD();
+                    }
+                }
+            } else runtime.player.swingTime = 0;
+
+            for (const s of runtime.slimes) {
+                s.bouncePhase += dt * (s.isBossMinion ? 8 : 6);
+                if (s.flashTimer > 0) s.flashTimer = Math.max(0, s.flashTimer - dt);
+                const d = Math.hypot(runtime.player.x - s.x, runtime.player.y - s.y);
+                let svx = 0, svy = 0;
+                if (d < (s.isBossMinion ? runtime.TILE_SIZE * 14 : runtime.TILE_SIZE * 6)) {
+                    const a = Math.atan2(runtime.player.y - s.y, runtime.player.x - s.x), sp = s.isBossMinion ? 86 : 62;
+                    svx = Math.cos(a) * sp; svy = Math.sin(a) * sp;
+                } else {
+                    s.wanderTimer -= dt;
+                    if (s.wanderTimer <= 0) { s.wanderAngle = Math.random() * Math.PI * 2; s.wanderTimer = 1.5 + Math.random() * 2.5; }
+                    svx = Math.cos(s.wanderAngle) * 26; svy = Math.sin(s.wanderAngle) * 26;
+                }
+                runtime.moveEntityWithCollision(s, (svx + s.knockVx) * dt, (svy + s.knockVy) * dt);
+                s.knockVx *= Math.pow(0.001, dt); s.knockVy *= Math.pow(0.001, dt);
+                if (d < runtime.player.radius + s.radius + 2) runtime.damagePlayer(s.isBossMinion ? 10 : 14, s.x, s.y, 240);
+            }
+
+            runtime.updateBoss(dt);
+            for (let i = runtime.shockwaves.length - 1; i >= 0; i--) { const sw = runtime.shockwaves[i]; sw.life -= dt; sw.r = sw.maxR * (1 - sw.life / sw.maxLife); if (sw.life <= 0) runtime.shockwaves.splice(i, 1); }
+            for (let i = runtime.particles.length - 1; i >= 0; i--) { const p = runtime.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 180 * dt; p.life -= dt; if (p.life <= 0) runtime.particles.splice(i, 1); }
+            for (let i = runtime.floatingDrops.length - 1; i >= 0; i--) { const f = runtime.floatingDrops[i]; f.y -= 28 * dt; f.life -= dt; if (f.life <= 0) runtime.floatingDrops.splice(i, 1); }
+        } catch (err) { console.error('Update error:', err); }
+
+    };
+
+}

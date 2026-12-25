@@ -1,0 +1,26 @@
+# Core Keeper source map
+
+The page uses native ES modules and Firebase Hosting serves `public/` directly. There is no build step.
+
+## Where to edit
+
+- `index.html` — page structure and stable DOM IDs only.
+- `styles.css` — generated Tailwind utilities followed by the hand-written navy/parchment/brass skin.
+- `src/config.js` — world dimensions, tile data, pickaxe data, Firebase config, and nickname cooldown.
+- `src/state.js` — initial mutable game state (`createState`).
+- `src/audio.js` — sound effects and mute state.
+- `src/world.js` — tile helpers, map generation, boss minion spawning.
+- `src/actions.js` — scene transitions, collision/mining/combat, boss and frame updates.
+- `src/render.js` — canvas resize, town/player/game rendering, animation loop.
+- `src/input.js` — keyboard, mouse, touch, and joystick input.
+- `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, button listeners.
+- `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module.
+- `src/cloud.js` — Firebase auth, login/register/guest, account settings, nickname and bind flows.
+- `src/cloud-sync.js` — Firestore save/load and RTDB town presence.
+- `src/main.js` — creates the runtime, installs modules, starts the game, imports cloud handlers.
+
+## Stable integration points
+
+Keep the existing IDs in the markup. `src/bridge.js` exposes `getSavePayload`, `applySavePayload`, `showToast`, `enterTownFromAuth`, `setSaveStatus`, `updateTownOthers`, `getPlayerState`, and `setPlayerName` on `window.__GAME_BRIDGE__`. The cloud modules expose `loginAsGuestAndStart`, `initTownMultiplayer`, `syncMyTownPos`, `leaveTownPresence`, `saveGameToCloud`, and `loadGameFromCloud` on `window`.
+
+When moving a behavior, update the module that owns it and keep these bridge/global names stable. Firebase imports remain direct browser-module imports; do not add a bundler or alter save payload fields without migration review.

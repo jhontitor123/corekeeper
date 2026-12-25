@@ -1,0 +1,50 @@
+export function installInput(runtime) {
+    runtime.updateJoystick = function(cx, cy) {
+
+        const rect = runtime.joystickZone.getBoundingClientRect();
+        let dx = cx - (rect.left + rect.width / 2), dy = cy - (rect.top + rect.height / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist > runtime.joystick.maxR) { dx = (dx / dist) * runtime.joystick.maxR; dy = (dy / dist) * runtime.joystick.maxR; }
+        runtime.joystick.dx = dx / runtime.joystick.maxR; runtime.joystick.dy = dy / runtime.joystick.maxR;
+        runtime.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+    };
+
+    runtime.updateJoystick = function(cx, cy) {
+
+        const rect = runtime.joystickZone.getBoundingClientRect();
+        let dx = cx - (rect.left + rect.width / 2), dy = cy - (rect.top + rect.height / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist > runtime.joystick.maxR) { dx = (dx / dist) * runtime.joystick.maxR; dy = (dy / dist) * runtime.joystick.maxR; }
+        runtime.joystick.dx = dx / runtime.joystick.maxR; runtime.joystick.dy = dy / runtime.joystick.maxR;
+        runtime.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+    };
+
+    window.addEventListener('keydown', e => {
+        if (runtime.mpState.scene === 'menu') return;
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        runtime.keys[e.code] = true;
+        if (e.code === 'KeyF' && runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(true);
+        if (e.code === 'KeyR' && runtime.mpState.scene === 'mine') { runtime.generateMap(); runtime.showToast('New cave generated!'); }
+    });
+    window.addEventListener('keyup', e => { runtime.keys[e.code] = false; });
+    runtime.canvas.addEventListener('mousemove', e => { const r = runtime.canvas.getBoundingClientRect(); runtime.mouse.screenX = e.clientX - r.left; runtime.mouse.screenY = e.clientY - r.top; });
+    runtime.canvas.addEventListener('mousedown', e => { if (runtime.mpState.scene === 'menu') return; if (e.button === 0) runtime.mouse.leftDown = true; if (e.button === 2 && runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(true); });
+    window.addEventListener('mouseup', e => { if (e.button === 0) runtime.mouse.leftDown = false; });
+    runtime.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    runtime.canvas.addEventListener('touchstart', e => {
+        if (runtime.mpState.scene === 'menu') return;
+        if (e.touches.length > 0) { const t = e.touches[0], r = runtime.canvas.getBoundingClientRect(); runtime.mouse.screenX = t.clientX - r.left; runtime.mouse.screenY = t.clientY - r.top; runtime.touchMine.canvasActive = true; }
+    }, { passive: false });
+    runtime.canvas.addEventListener('touchmove', e => {
+        if (e.touches.length > 0 && runtime.touchMine.canvasActive) { const t = e.touches[0], r = runtime.canvas.getBoundingClientRect(); runtime.mouse.screenX = t.clientX - r.left; runtime.mouse.screenY = t.clientY - r.top; }
+    }, { passive: false });
+    window.addEventListener('touchend', () => { runtime.touchMine.canvasActive = false; });
+
+    runtime.joystickZone.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; runtime.joystick.active = true; runtime.joystick.id = t.identifier; runtime.updateJoystick(t.clientX, t.clientY); }, { passive: false });
+    window.addEventListener('touchmove', e => { if (!runtime.joystick.active) return; for (const t of e.changedTouches) if (t.identifier === runtime.joystick.id) { runtime.updateJoystick(t.clientX, t.clientY); break; } }, { passive: false });
+    window.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === runtime.joystick.id) { runtime.joystick.active = false; runtime.joystick.dx = 0; runtime.joystick.dy = 0; runtime.joystickKnob.style.transform = `translate(0px, 0px)`; } });
+
+}

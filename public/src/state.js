@@ -1,0 +1,26 @@
+import { TILE_SIZE, TOWN_W, TOWN_H } from './config.js';
+
+export function createState() {
+    let map = [], tileHP = [], tileSeed = [], torches = [], slimes = [], boss = null;
+    let arenaCenter = { x: 0, y: 0 }, particles = [], shockwaves = [], floatingDrops = [];
+    let globalTime = 0, toastTimer = null, mineSfxCooldown = 0, mineWarnCooldown = 0;
+
+    const mpState = {
+        scene: 'menu',
+        name: localStorage.getItem('ck_nickname') || ('Player' + Math.floor(Math.random() * 900 + 100)),
+        others: {}, lastSync: 0, portalCooldown: 0, mineBackupPos: null, townOnlineCount: 1,
+        recallTimer: 0, recallDuration: 5.0
+    };
+
+    const inventory = { dirt: 0, stone: 0, ore: 0, gel: 0, torches: 4, crowns: 0 };
+    const player = {
+        x: (TOWN_W / 2) * TILE_SIZE, y: (TOWN_H / 2) * TILE_SIZE, radius: 11, speed: 180,
+        dir: { x: 0, y: 1 }, walkTime: 0, swingTime: 0, hp: 100, maxHp: 100, iFrames: 0,
+        knockVx: 0, knockVy: 0, attackCooldown: 0, pickaxeTier: 'wood'
+    };
+    const camera = { x: player.x, y: player.y, shake: 0 };
+    const keys = {}, mouse = { screenX: 0, screenY: 0, worldX: 0, worldY: 0, tileX: 0, tileY: 0, leftDown: false };
+    const joystick = { active: false, id: null, dx: 0, dy: 0, maxR: 40 };
+    const touchMine = { canvasActive: false, buttonHeld: false };
+    return { map, tileHP, tileSeed, torches, slimes, boss, arenaCenter, particles, shockwaves, floatingDrops, globalTime, toastTimer, mineSfxCooldown, mineWarnCooldown, mpState, inventory, player, camera, keys, mouse, joystick, touchMine, lastTime: 0 };
+}
