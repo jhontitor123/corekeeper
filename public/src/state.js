@@ -1,4 +1,4 @@
-import { TILE_SIZE, TOWN_W, TOWN_H } from './config.js';
+import { TOWN_SPAWN } from './config.js';
 
 export function createState() {
     let map = [], tileHP = [], tileSeed = [], torches = [], slimes = [], boss = null;
@@ -14,7 +14,7 @@ export function createState() {
 
     const inventory = { dirt: 0, stone: 0, ore: 0, gel: 0, torches: 4, crowns: 0 };
     const player = {
-        x: (TOWN_W / 2) * TILE_SIZE, y: 9 * TILE_SIZE, radius: 11, speed: 180,
+        x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, radius: 11, speed: 180,
         dir: { x: 0, y: 1 }, walkTime: 0, swingTime: 0, hp: 100, maxHp: 100, iFrames: 0,
         knockVx: 0, knockVy: 0, attackCooldown: 0, pickaxeTier: 'wood'
     };

@@ -16,7 +16,7 @@ export function installActions(runtime) {
             if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
             runtime.mpState.scene = 'town'; runtime.mpState.portalCooldown = 1.2;
             runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
-            runtime.player.x = (runtime.TOWN_W / 2) * runtime.TILE_SIZE; runtime.player.y = 9 * runtime.TILE_SIZE;
+            runtime.player.x = runtime.TOWN_SPAWN.x; runtime.player.y = runtime.TOWN_SPAWN.y;
             runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y;
             runtime.bossHud.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
             runtime.hudSceneBadge.textContent = `TOWN (Online: ${Math.max(1, runtime.mpState.townOnlineCount)})`;
@@ -66,16 +66,44 @@ export function installActions(runtime) {
 
         if (runtime.mpState.scene === 'town') {
             const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
-            const blocked = (x,y) => {
-                const rects = [[145,55,340,270],[610,35,810,275],[0,300,205,505],[790,245,960,510],[0,0,960,55],[0,570,960,650]];
-                if (rects.some(([l,t,rr,b]) => x+r>l && x-r<rr && y+r>t && y-r<b)) return true;
-                // Water moat segments; leave the four illustrated bridges open.
-                const water = (x>245&&x<715&&y>275&&y<330)||(x>245&&x<715&&y>480&&y<530)||(x>250&&x<315&&y>300&&y<500)||(x>650&&x<715&&y>300&&y<500);
-                const bridge = (x>270&&x<345&&y>300&&y<350)||(x>615&&x<690&&y>300&&y<350)||(x>445&&x<515&&y>260&&y<325)||(x>445&&x<515&&y>485&&y<555);
-                return water && !bridge;
+            const townW = runtime.TOWN_WORLD_W || 960, townH = runtime.TOWN_WORLD_H || 540;
+            const blocked = (x, y) => {
+                // Buildings, cliffs, upper portal pond, crates, and campfire mapped to town-scene.png (960x540).
+                const rects = [
+                    [0, 0, 145, 205],     // top-left cave cliff
+                    [125, 0, 345, 195],   // blacksmith forge
+                    [345, 0, 435, 192],   // upper-left portal pond & fence
+                    [525, 0, 615, 192],   // upper-right portal pond & fence
+                    [590, 0, 960, 175],   // mine shed & cave tunnel
+                    [765, 175, 960, 328], // market stall
+                    [0, 195, 212, 425],   // inn house
+                    [265, 458, 345, 520], // bottom-left crates
+                    [605, 458, 690, 520], // bottom-right crates
+                    [785, 425, 822, 458], // campfire
+                    [0, 505, 960, 540]    // bottom cave rock
+                ];
+                if (rects.some(([l, t, rr, b]) => x + r > l && x - r < rr && y + r > t && y - r < b)) return true;
+                // Central core crystal obstacle.
+                if (Math.hypot((x - 480) / 48, (y - 285) / 42) < 1.0) return true;
+                // Elliptical water moat around the circular rune plaza; keep bridges & stairs open.
+                const moatDist = Math.hypot((x - 480) / 182, (y - 315) / 118);
+                const water = moatDist > 1.0 && moatDist < 1.38 && y > 235 && y < 485;
+                if (water) {
+                    const westBridge = x > 222 && x < 305 && y > 280 && y < 340;
+                    const eastBridge = x > 655 && x < 738 && y > 280 && y < 340;
+                    const swBridge = x > 255 && x < 378 && y > 372 && y < 442;
+                    const seBridge = x > 580 && x < 702 && y > 372 && y < 442;
+                    const southStairs = x > 440 && x < 520 && y > 405 && y < 495;
+                    const nwStairs = x > 308 && x < 395 && y > 190 && y < 268;
+                    const neStairs = x > 558 && x < 648 && y > 190 && y < 268;
+                    if (!(westBridge || eastBridge || swBridge || seBridge || southStairs || nwStairs || neStairs)) return true;
+                }
+                return false;
             };
-            if (!blocked(nx,ent.y)) ent.x=nx; if (!blocked(ent.x,ny)) ent.y=ny;
-            ent.x=Math.max(r,Math.min(runtime.TOWN_W*runtime.TILE_SIZE-r,ent.x)); ent.y=Math.max(65+r,Math.min(560-r,ent.y));
+            if (!blocked(nx, ent.y)) ent.x = nx;
+            if (!blocked(ent.x, ny)) ent.y = ny;
+            ent.x = Math.max(45 + r, Math.min(townW - 45 - r, ent.x));
+            ent.y = Math.max(130 + r, Math.min(townH - 35 - r, ent.y));
             return;
         }
         const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
@@ -239,8 +267,8 @@ export function installActions(runtime) {
 
             if (runtime.mpState.scene === 'town') {
                 if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, false);
-                const px = (runtime.PORTAL_TILE.x + 0.5) * runtime.TILE_SIZE, py = (runtime.PORTAL_TILE.y + 0.5) * runtime.TILE_SIZE;
-                if (runtime.mpState.portalCooldown <= 0 && Math.hypot(runtime.player.x - px, runtime.player.y - py) < runtime.TILE_SIZE * 0.85) runtime.switchScene('mine');
+                const portal = runtime.TOWN_PORTAL || { x: (runtime.PORTAL_TILE.x + 0.5) * runtime.TILE_SIZE, y: (runtime.PORTAL_TILE.y + 0.5) * runtime.TILE_SIZE, radius: runtime.TILE_SIZE * 0.85 };
+                if (runtime.mpState.portalCooldown <= 0 && Math.hypot(runtime.player.x - portal.x, runtime.player.y - portal.y) < portal.radius) runtime.switchScene('mine');
                 return;
             }
 

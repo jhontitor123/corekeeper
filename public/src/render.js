@@ -1,23 +1,41 @@
 export function installRender(runtime) {
     runtime.resizeCanvas = function() {
-
         const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
         const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
         runtime.canvas.width = w; runtime.canvas.height = h; runtime.lightCanvas.width = w; runtime.lightCanvas.height = h;
-
     };
 
     runtime.townArt = new Image();
     runtime.townArtReady = false;
     runtime.townArt.onload = () => { runtime.townArtReady = true; };
-    runtime.townArt.src = 'assets/town-scene.png';
+    runtime.townArt.onerror = () => console.error('Town artwork failed to load:', runtime.townArt.src);
+    runtime.townArt.src = new URL('../assets/town-scene.png', import.meta.url).href;
 
     runtime.drawTown = function(offsetX, offsetY) {
-        const ctx = runtime.ctx, w = runtime.canvas.width, h = runtime.canvas.height;
-        ctx.fillStyle = '#211b17'; ctx.fillRect(0, 0, w, h);
+        const ctx = runtime.ctx;
+        const townW = runtime.TOWN_WORLD_W || (runtime.TOWN_W * runtime.TILE_SIZE);
+        const townH = runtime.TOWN_WORLD_H || (townW * 9 / 16);
         if (runtime.townArtReady) {
-            ctx.drawImage(runtime.townArt, offsetX, offsetY + 72, runtime.TOWN_W * runtime.TILE_SIZE, runtime.TOWN_W * runtime.TILE_SIZE * 9 / 16);
+            ctx.drawImage(runtime.townArt, offsetX, offsetY, townW, townH);
+        } else {
+            ctx.fillStyle = '#211b17';
+            ctx.fillRect(offsetX, offsetY, townW, townH);
         }
+
+        // Subtle animated ring on the portal entrance matching the illustrated arch.
+        if (runtime.TOWN_PORTAL) {
+            const pulse = 0.55 + 0.35 * Math.sin(runtime.globalTime * 3.5);
+            const px = runtime.TOWN_PORTAL.x + offsetX;
+            const py = runtime.TOWN_PORTAL.y + offsetY;
+            ctx.save();
+            ctx.strokeStyle = `rgba(196, 132, 252, ${pulse.toFixed(2)})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(px, py + 4, 24 + pulse * 3, 10 + pulse * 1.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
         Object.values(runtime.mpState.others).forEach(op => {
             op.x += (op.tx - op.x) * 0.25; op.y += (op.ty - op.y) * 0.25;
             const ox = Math.floor(op.x + offsetX), oy = Math.floor(op.y + offsetY);
@@ -32,7 +50,6 @@ export function installRender(runtime) {
     };
 
     runtime.drawPlayerSprite = function(offsetX, offsetY) {
-
         if (runtime.player.iFrames > 0 && Math.floor(runtime.globalTime * 16) % 2 === 0) runtime.ctx.globalAlpha = 0.55;
         const pxp = Math.floor(runtime.player.x + offsetX), pyp = Math.floor(runtime.player.y + offsetY), bob = Math.abs(Math.sin(runtime.player.walkTime)) * 3;
         runtime.ctx.fillStyle = 'rgba(35,24,16,.5)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp,pyp+10,12,5,0,0,Math.PI*2); runtime.ctx.fill();
@@ -49,20 +66,34 @@ export function installRender(runtime) {
             runtime.ctx.fillRect(11, -7, 4, 12); runtime.ctx.restore();
         }
         runtime.ctx.globalAlpha = 1;
-
     };
 
     runtime.draw = function() {
-
         try {
-            const offsetX = Math.floor(runtime.canvas.width / 2 - runtime.camera.x + (Math.random() - 0.5) * runtime.camera.shake);
-            const offsetY = Math.floor(runtime.canvas.height / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
+            const w = runtime.canvas.width, h = runtime.canvas.height;
             if (runtime.mpState.scene === 'town' || runtime.mpState.scene === 'menu') {
-                const townScale = Math.max(runtime.canvas.width / (runtime.TOWN_W * runtime.TILE_SIZE), runtime.canvas.height / (runtime.TOWN_W * runtime.TILE_SIZE * 9 / 16));
-                runtime.ctx.save(); runtime.ctx.translate(runtime.canvas.width / 2, runtime.canvas.height / 2); runtime.ctx.scale(townScale, townScale); runtime.ctx.translate(-runtime.canvas.width / 2, -runtime.canvas.height / 2);
-                runtime.drawTown(offsetX, offsetY); if (runtime.mpState.scene === 'town') runtime.drawPlayerSprite(offsetX, offsetY); runtime.ctx.restore(); return;
+                const townW = runtime.TOWN_WORLD_W || (runtime.TOWN_W * runtime.TILE_SIZE);
+                const townH = runtime.TOWN_WORLD_H || (townW * 9 / 16);
+                const townScale = Math.max(w / townW, h / townH);
+                const viewW = w / townScale;
+                const viewH = h / townScale;
+                const camX = Math.max(viewW / 2, Math.min(townW - viewW / 2, runtime.camera.x));
+                const camY = Math.max(viewH / 2, Math.min(townH - viewH / 2, runtime.camera.y));
+
+                runtime.ctx.fillStyle = '#211b17';
+                runtime.ctx.fillRect(0, 0, w, h);
+                runtime.ctx.save();
+                runtime.ctx.translate(w / 2, h / 2);
+                runtime.ctx.scale(townScale, townScale);
+                runtime.ctx.translate(-camX, -camY);
+                runtime.drawTown(0, 0);
+                if (runtime.mpState.scene === 'town') runtime.drawPlayerSprite(0, 0);
+                runtime.ctx.restore();
+                return;
             }
 
+            const offsetX = Math.floor(w / 2 - runtime.camera.x + (Math.random() - 0.5) * runtime.camera.shake);
+            const offsetY = Math.floor(h / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
             runtime.ctx.fillStyle = '#120d0a'; runtime.ctx.fillRect(0, 0, runtime.canvas.width, runtime.canvas.height);
             const startX = Math.max(0, Math.floor(-offsetX / runtime.TILE_SIZE) - 1), endX = Math.min(runtime.MAP_W - 1, Math.ceil((runtime.canvas.width - offsetX) / runtime.TILE_SIZE) + 1);
             const startY = Math.max(0, Math.floor(-offsetY / runtime.TILE_SIZE) - 1), endY = Math.min(runtime.MAP_H - 1, Math.ceil((runtime.canvas.height - offsetY) / runtime.TILE_SIZE) + 1);
