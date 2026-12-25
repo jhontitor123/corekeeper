@@ -1,11 +1,11 @@
-import * as config from './config.js?v=town-art-4';
-import { createState } from './state.js?v=town-art-4';
+import * as config from './config.js?v=town-art-5';
+import { createState } from './state.js?v=town-art-5';
 import { SFX } from './audio.js';
 import { installWorld } from './world.js';
-import { installActions } from './actions.js?v=town-art-4';
+import { installActions } from './actions.js?v=town-art-5';
 import { installInput } from './input.js';
 import { getUiRefs, installUi } from './ui.js';
-import { installRender } from './render.js?v=town-art-4';
+import { installRender } from './render.js?v=town-art-5';
 import { installBridge } from './bridge.js';
 import './cloud.js';
 

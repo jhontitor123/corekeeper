@@ -1,7 +1,7 @@
 export const MAP_W = 60, MAP_H = 60, TOWN_W = 24, TOWN_H = 24;
 export const TOWN_WORLD_W = 960, TOWN_WORLD_H = 540;
 export const TOWN_SPAWN = { x: 480, y: 395 };
-export const TOWN_PORTAL = { x: 480, y: 158, radius: 42 };
+export const TOWN_PORTAL = { x: 480, y: 158, radius: 20 };
 export const PORTAL_TILE = { x: 12, y: 4 };
 export const TILE_SIZE = 40, MINE_RANGE = 2.6, ATTACK_RANGE = 2.8, ATTACK_COOLDOWN = 0.28, BIOME2_RADIUS = 14;
 

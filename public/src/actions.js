@@ -89,13 +89,13 @@ export function installActions(runtime) {
                 const moatDist = Math.hypot((x - 480) / 182, (y - 315) / 118);
                 const water = moatDist > 1.0 && moatDist < 1.38 && y > 235 && y < 485;
                 if (water) {
-                    const westBridge = x > 222 && x < 305 && y > 280 && y < 340;
-                    const eastBridge = x > 655 && x < 738 && y > 280 && y < 340;
-                    const swBridge = x > 255 && x < 378 && y > 372 && y < 442;
-                    const seBridge = x > 580 && x < 702 && y > 372 && y < 442;
-                    const southStairs = x > 440 && x < 520 && y > 405 && y < 495;
-                    const nwStairs = x > 308 && x < 395 && y > 190 && y < 268;
-                    const neStairs = x > 558 && x < 648 && y > 190 && y < 268;
+                    const westBridge = x > 232 && x < 296 && y > 282 && y < 336;
+                    const eastBridge = x > 664 && x < 728 && y > 282 && y < 336;
+                    const swBridge = x > 268 && x < 366 && y > 376 && y < 438;
+                    const seBridge = x > 592 && x < 690 && y > 376 && y < 438;
+                    const southStairs = x > 448 && x < 512 && y > 410 && y < 492;
+                    const nwStairs = x > 320 && x < 386 && y > 198 && y < 264;
+                    const neStairs = x > 570 && x < 638 && y > 198 && y < 264;
                     if (!(westBridge || eastBridge || swBridge || seBridge || southStairs || nwStairs || neStairs)) return true;
                 }
                 return false;
