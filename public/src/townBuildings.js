@@ -5,6 +5,34 @@ export const PICKAXE_RECIPES = [
     { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { ore: 10, gel: 4 },   costText: '10 Ore, 4 Gel',    colorClass: 'text-sky-300' }
 ];
 
+export const BUFF_DEFS = {
+    miningBoost: {
+        id: 'miningBoost',
+        label: "Miner's Haste",
+        shortLabel: 'Haste',
+        icon: '⛏',
+        stats: '+50% Mining Speed | 3:00',
+        cost: { crowns: 1 },
+        costText: '1 Crown',
+        durationSec: 180,
+        miningSpeedMult: 1.5,
+        auraColor: '251, 191, 36'
+    },
+    vitality: {
+        id: 'vitality',
+        label: 'Hearth Vitality',
+        shortLabel: 'Vitality',
+        icon: '💚',
+        stats: '+30 Max HP & +2 HP/s Regen | 3:00',
+        cost: { crowns: 1, gel: 2 },
+        costText: '1 Crown, 2 Gel',
+        durationSec: 180,
+        maxHpBonus: 30,
+        regenPerSec: 2,
+        auraColor: '52, 211, 153'
+    }
+};
+
 export const TOWN_BUILDINGS = [
     {
         id: 'blacksmith',
@@ -74,10 +102,96 @@ function getDirectionHint(fromX, fromY, toX, toY) {
 export function installTownBuildings(runtime) {
     runtime.TOWN_BUILDINGS = TOWN_BUILDINGS;
     runtime.PICKAXE_RECIPES = PICKAXE_RECIPES;
+    runtime.BUFF_DEFS = BUFF_DEFS;
+    if (!runtime.buffs || typeof runtime.buffs !== 'object') runtime.buffs = {};
+    if (!Number.isFinite(runtime.player.baseMaxHp) || runtime.player.baseMaxHp <= 0) {
+        runtime.player.baseMaxHp = Number.isFinite(runtime.player.maxHp) && runtime.player.maxHp > 0 ? runtime.player.maxHp : 100;
+    }
     runtime.townUI = {
         nearbyBuilding: null,
         activeBuildingId: null,
         innCooldown: 0
+    };
+
+    const formatTimer = (sec) => {
+        const s = Math.max(0, Math.ceil(sec));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+
+    runtime.syncBuffEffects = function() {
+        const base = Number.isFinite(runtime.player.baseMaxHp) && runtime.player.baseMaxHp > 0 ? runtime.player.baseMaxHp : 100;
+        const vitalityActive = (runtime.buffs?.vitality?.remainingSec || 0) > 0;
+        const targetMax = base + (vitalityActive ? BUFF_DEFS.vitality.maxHpBonus : 0);
+        runtime.player.maxHp = targetMax;
+        if (runtime.player.hp > targetMax) runtime.player.hp = targetMax;
+        if (runtime.player.hp <= 0) runtime.player.hp = 1;
+    };
+
+    runtime.getMiningSpeedMultiplier = function() {
+        return (runtime.buffs?.miningBoost?.remainingSec || 0) > 0 ? BUFF_DEFS.miningBoost.miningSpeedMult : 1.0;
+    };
+
+    runtime.activateBuff = function(buffId) {
+        const def = BUFF_DEFS[buffId];
+        if (!def) return false;
+        if (!hasResources(runtime.inventory, def.cost)) {
+            runtime.showToast(`Need ${def.costText}!`);
+            return false;
+        }
+        spendResources(runtime.inventory, def.cost);
+        const wasActive = (runtime.buffs[buffId]?.remainingSec || 0) > 0;
+        runtime.buffs[buffId] = { remainingSec: def.durationSec };
+        runtime.syncBuffEffects();
+        if (buffId === 'vitality' && !wasActive) {
+            runtime.player.hp = Math.min(runtime.player.maxHp, runtime.player.hp + def.maxHpBonus);
+        }
+        runtime.SFX?.heal?.();
+        runtime.spawnParticles?.(runtime.player.x, runtime.player.y, `rgb(${def.auraColor})`, 14);
+        runtime.spawnDropText?.(runtime.player.x, runtime.player.y - 18, `${def.icon} ${def.shortLabel} 3:00`, `rgb(${def.auraColor})`);
+        runtime.updateHUD?.();
+        runtime.renderBuffHUD?.();
+        runtime.showToast(wasActive ? `${def.label} refreshed (3:00)!` : `${def.label} activated (3:00)!`);
+        if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+        return true;
+    };
+
+    let lastBuffUiSec = '';
+    runtime.updateBuffs = function(dt) {
+        if (!runtime.buffs || typeof runtime.buffs !== 'object') return;
+        let expiredAny = false;
+        let activeSig = '';
+        for (const id of Object.keys(BUFF_DEFS)) {
+            const entry = runtime.buffs[id];
+            if (!entry || !Number.isFinite(entry.remainingSec) || entry.remainingSec <= 0) {
+                if (entry) { delete runtime.buffs[id]; expiredAny = true; }
+                continue;
+            }
+            entry.remainingSec = Math.max(0, entry.remainingSec - dt);
+            if (id === 'vitality' && entry.remainingSec > 0 && runtime.player.hp > 0 && runtime.player.hp < runtime.player.maxHp) {
+                runtime.player.hp = Math.min(runtime.player.maxHp, runtime.player.hp + BUFF_DEFS.vitality.regenPerSec * dt);
+            }
+            if (entry.remainingSec <= 0) {
+                delete runtime.buffs[id];
+                expiredAny = true;
+                runtime.showToast?.(`${BUFF_DEFS[id].label} expired.`);
+            } else {
+                activeSig += `${id}:${Math.ceil(entry.remainingSec)},`;
+            }
+        }
+        if (expiredAny) {
+            runtime.syncBuffEffects();
+            runtime.updateHUD?.();
+            if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+        }
+        if (activeSig !== lastBuffUiSec || expiredAny) {
+            lastBuffUiSec = activeSig;
+            runtime.renderBuffHUD?.();
+            if (runtime.buffs.vitality && runtime.updateHUD) {
+                runtime.hudHpBar.style.width = `${Math.max(0, Math.min(100, (runtime.player.hp / runtime.player.maxHp) * 100))}%`;
+                runtime.hudHpText.textContent = Math.ceil(runtime.player.hp);
+            }
+            if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+        }
     };
 
     const promptBtn = document.getElementById('town-prompt');
@@ -248,7 +362,7 @@ export function installTownBuildings(runtime) {
         if (id === 'blacksmith') {
             const note = document.createElement('div');
             note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            note.textContent = `Current: ${runtime.PICKAXES[runtime.player.pickaxeTier].name} (${runtime.PICKAXES[runtime.player.pickaxeTier].damage} DMG)`;
+            note.textContent = `Current: ${runtime.PICKAXES[runtime.player.pickaxeTier].name} (${runtime.PICKAXES[runtime.player.pickaxeTier].damage} DMG) · 👑 ${runtime.inventory.crowns} Crowns`;
             panelBody.appendChild(note);
 
             // Wood starter row
@@ -388,6 +502,27 @@ export function installTownBuildings(runtime) {
                 saveStatus,
                 accountStatus
             ));
+
+            // Crown-based Buff Exchange
+            const buffHeader = document.createElement('div');
+            buffHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            buffHeader.textContent = `Crown Buffs (👑 ${runtime.inventory.crowns} · Gel ${runtime.inventory.gel})`;
+            panelBody.appendChild(buffHeader);
+
+            Object.values(BUFF_DEFS).forEach(def => {
+                const rem = runtime.buffs?.[def.id]?.remainingSec || 0;
+                const active = rem > 0;
+                const canAfford = hasResources(runtime.inventory, def.cost);
+                const badge = active ? formatTimer(rem) : (canAfford ? 'ACTIVATE' : 'NEED');
+                panelBody.appendChild(createActionRow({
+                    title: `${def.icon} ${def.label}`,
+                    sub: `${def.stats} | ${def.costText}`,
+                    badge,
+                    badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: () => runtime.activateBuff(def.id)
+                }));
+            });
         }
     };
 

@@ -86,6 +86,28 @@ export function installRender(runtime) {
     runtime.drawPlayerSprite = function(offsetX, offsetY) {
         if (runtime.player.iFrames > 0 && Math.floor(runtime.globalTime * 16) % 2 === 0) runtime.ctx.globalAlpha = 0.55;
         const pxp = Math.floor(runtime.player.x + offsetX), pyp = Math.floor(runtime.player.y + offsetY), bob = Math.abs(Math.sin(runtime.player.walkTime)) * 3;
+        // Subtle pulsing buff auras around the player
+        const miningBuff = (runtime.buffs?.miningBoost?.remainingSec || 0) > 0;
+        const vitalityBuff = (runtime.buffs?.vitality?.remainingSec || 0) > 0;
+        if (miningBuff || vitalityBuff) {
+            const p = 0.5 + 0.5 * Math.sin(runtime.globalTime * 4.5);
+            runtime.ctx.save();
+            if (vitalityBuff) {
+                runtime.ctx.strokeStyle = `rgba(52, 211, 153, ${(0.32 + p * 0.25).toFixed(2)})`;
+                runtime.ctx.lineWidth = 2;
+                runtime.ctx.beginPath();
+                runtime.ctx.ellipse(pxp, pyp + 9, 17 + p * 2.5, 8 + p * 1.2, 0, 0, Math.PI * 2);
+                runtime.ctx.stroke();
+            }
+            if (miningBuff) {
+                runtime.ctx.strokeStyle = `rgba(251, 191, 36, ${(0.38 + p * 0.28).toFixed(2)})`;
+                runtime.ctx.lineWidth = 1.8;
+                runtime.ctx.beginPath();
+                runtime.ctx.ellipse(pxp, pyp + 9, 14 + p * 2, 6.5 + p, 0, 0, Math.PI * 2);
+                runtime.ctx.stroke();
+            }
+            runtime.ctx.restore();
+        }
         runtime.ctx.fillStyle = 'rgba(35,24,16,.5)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp,pyp+10,12,5,0,0,Math.PI*2); runtime.ctx.fill();
         runtime.ctx.fillStyle = '#5a3928'; runtime.ctx.fillRect(pxp-8,pyp-bob-4,16,14);
         runtime.ctx.fillStyle = '#c99a63'; runtime.ctx.fillRect(pxp-7,pyp-bob-15,14,11);

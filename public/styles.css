@@ -271,6 +271,28 @@
         .town-status-btn[data-town-status="Mining"].is-active { background: rgba(120, 53, 15, .92); border-color: #fbbf24; color: #fde68a; }
         .town-status-btn[data-town-status="AFK"].is-active { background: rgba(51, 65, 85, .92); border-color: #cbd5e1; color: #f1f5f9; }
 
+        /* Compact Active Crown Buff Pills (Top-Left under Town status bar) */
+        #buff-hud { margin-top: 2px; }
+        #buff-hud.hidden { display: none !important; }
+        .buff-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: .2rem;
+            padding: 2px 7px;
+            border-radius: 3px;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: .04em;
+            line-height: 1.25;
+            white-space: nowrap;
+            background: rgba(14, 24, 30, .9);
+            border: 1px solid rgba(202, 164, 101, .75);
+            color: #f3e5c7;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+        }
+        .buff-pill-miningBoost { border-color: #fbbf24; color: #fde68a; background: rgba(92, 54, 12, .9); }
+        .buff-pill-vitality { border-color: #34d399; color: #a7f3d0; background: rgba(6, 78, 59, .9); }
+
         /* Collapsible Town Mini Chat (Bottom-Left) */
         #town-chat-panel {
             position: fixed;

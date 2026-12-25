@@ -10,13 +10,13 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 - `src/state.js` — initial mutable game state (`createState`).
 - `src/audio.js` — sound effects and mute state.
 - `src/world.js` — tile helpers, map generation, boss minion spawning.
-- `src/actions.js` — scene transitions, collision/mining/combat, boss and frame updates.
-- `src/render.js` — canvas resize, town/player/game rendering, animation loop.
-- `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, and shared economy/crafting helpers.
+- `src/actions.js` — scene transitions, collision/mining/combat, boss, active buff timer tick & mining speed multiplier, and frame updates.
+- `src/render.js` — canvas resize, town/player/game rendering, subtle active buff aura rings around the player, animation loop.
+- `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, shared economy/crafting helpers, and Crown-based temporary buff definitions/exchange (`BUFF_DEFS`: `miningBoost` +50% mining speed, `vitality` +30 max HP & +2 HP/s regen).
 - `src/townChat.js` — collapsible Town mini chat (`window.__TOWN_CHAT__`), client-side cap of 30 recent messages, 1500ms send cooldown, trimmed/clamped text (120 chars) & name (16 chars), status tag normalization (`Ready`/`Mining`/`AFK`), offline/disconnected fallback, and input focus guards.
 - `src/input.js` — keyboard, mouse, touch, and joystick input.
-- `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, button listeners.
-- `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module.
+- `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, active buff pills (`#buff-hud`), button listeners.
+- `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module. Save schema v2 includes optional backward-compatible `buffs: { [buffId]: { remainingSec, expiresAt } }` (`miningBoost`, `vitality`, clamped to 600s); `player.maxHp` stores `baseMaxHp`, and `applySavePayload` safely resets missing/expired/corrupt `buffs` while clamping `hp` to `[1, maxHp]`.
 - `src/cloud.js` — Firebase auth, login/register/guest, account settings, nickname and bind flows.
 - `src/cloud-sync.js` — Firestore save/load (schema `version: 2` with `savedAt` & `uid`, remote conflict guard, debounced auto-save, `visibilitychange` & portal transition flush), RTDB town presence (20s stale filter, 6s heartbeat, clamped `name`/`x`/`y`/`status` allowlist: `Ready`, `Mining`, `AFK`, or `''`), and RTDB `townChat` backend wiring (`ref`/`onValue`/`push`).
 - `src/main.js` — creates the runtime, installs modules, starts the game, imports cloud handlers.

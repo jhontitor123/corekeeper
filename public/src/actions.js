@@ -241,6 +241,7 @@ export function installActions(runtime) {
             runtime.globalTime += dt;
             if (runtime.mpState.portalCooldown > 0) runtime.mpState.portalCooldown = Math.max(0, runtime.mpState.portalCooldown - dt);
             if (runtime.mpState.scene === 'menu') return;
+            if (runtime.updateBuffs) runtime.updateBuffs(dt);
             if (runtime.player.iFrames > 0) runtime.player.iFrames = Math.max(0, runtime.player.iFrames - dt);
             if (runtime.player.attackCooldown > 0) runtime.player.attackCooldown = Math.max(0, runtime.player.attackCooldown - dt);
             if (runtime.mineSfxCooldown > 0) runtime.mineSfxCooldown = Math.max(0, runtime.mineSfxCooldown - dt);
@@ -326,8 +327,9 @@ export function installActions(runtime) {
                     if (runtime.mineWarnCooldown <= 0) { runtime.mineWarnCooldown = 0.65; runtime.SFX.mineReject(); runtime.spawnDropText((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, 'Pickaxe terlalu lemah!', '#f87171'); }
                 } else {
                     const tierPenalty = (data.tier === pick.tier + 1) ? 0.4 : 1.0;
-                    runtime.player.swingTime += dt * (tierPenalty < 1 ? 10 : 14);
-                    runtime.tileHP[ty][tx] -= (95 * pick.speedMult * tierPenalty) * dt;
+                    const buffMult = runtime.getMiningSpeedMultiplier ? runtime.getMiningSpeedMultiplier() : ((runtime.buffs?.miningBoost?.remainingSec > 0) ? 1.5 : 1.0);
+                    runtime.player.swingTime += dt * (tierPenalty < 1 ? 10 : 14) * buffMult;
+                    runtime.tileHP[ty][tx] -= (95 * pick.speedMult * tierPenalty * buffMult) * dt;
                     if (runtime.mineSfxCooldown <= 0) { runtime.mineSfxCooldown = tierPenalty < 1 ? 0.22 : 0.16; runtime.SFX.mineHit(); }
                     if (Math.random() < dt * 14) { runtime.spawnParticles((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, data.oreColor || data.topColor, 2); runtime.camera.shake = Math.max(runtime.camera.shake, 1.8); }
                     if (runtime.tileHP[ty][tx] <= 0) {

@@ -1,21 +1,60 @@
 export function installBridge(runtime) {
     const ALLOWED_STATUS = { ready: 'Ready', mining: 'Mining', afk: 'AFK' };
+    const BUFF_IDS = ['miningBoost', 'vitality'];
+    const MAX_BUFF_DURATION_SEC = 600;
     const normalizeStatus = (val) => {
         const clean = String(val || '').trim().slice(0, 12).toLowerCase();
         return ALLOWED_STATUS[clean] || '';
     };
 
+    function serializeBuffs(now) {
+        const out = {};
+        const src = runtime.buffs && typeof runtime.buffs === 'object' ? runtime.buffs : {};
+        for (const id of BUFF_IDS) {
+            const entry = src[id];
+            if (!entry || typeof entry !== 'object') continue;
+            const rem = Number(entry.remainingSec);
+            if (!Number.isFinite(rem) || rem <= 0) continue;
+            const clamped = Math.min(MAX_BUFF_DURATION_SEC, Math.round(rem));
+            out[id] = { remainingSec: clamped, expiresAt: now + clamped * 1000 };
+        }
+        return out;
+    }
+
+    function deserializeBuffs(raw, now) {
+        const out = {};
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+        for (const id of BUFF_IDS) {
+            const entry = raw[id];
+            if (!entry || typeof entry !== 'object') continue;
+            let rem = 0;
+            const exp = Number(entry.expiresAt);
+            const rawRem = Number(entry.remainingSec);
+            if (Number.isFinite(exp) && exp > 0) {
+                rem = (exp - now) / 1000;
+            } else if (Number.isFinite(rawRem) && rawRem > 0) {
+                rem = rawRem;
+            }
+            if (Number.isFinite(rem) && rem > 0) {
+                out[id] = { remainingSec: Math.min(MAX_BUFF_DURATION_SEC, rem) };
+            }
+        }
+        return out;
+    }
+
     window.__GAME_BRIDGE__ = {
         getSavePayload(meta = {}) {
             const savedAt = Number.isFinite(meta?.savedAt) ? Math.round(meta.savedAt) : Date.now();
             const uid = (typeof meta?.uid === 'string' && meta.uid) ? meta.uid : (runtime.mpState.uid || null);
+            const baseMaxHp = Number.isFinite(runtime.player.baseMaxHp) && runtime.player.baseMaxHp > 0 ? runtime.player.baseMaxHp : 100;
             return {
                 version: 2, savedAt, uid, inventory: { ...runtime.inventory },
                 player: {
                     x: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.x : (runtime.mpState.mineBackupPos?.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE)),
                     y: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.y : (runtime.mpState.mineBackupPos?.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE)),
-                    hp: Math.round(runtime.player.hp), maxHp: runtime.player.maxHp, pickaxeTier: runtime.player.pickaxeTier
+                    hp: Math.round(runtime.player.hp), maxHp: Math.round(baseMaxHp), pickaxeTier: runtime.player.pickaxeTier
                 },
+                buffs: serializeBuffs(savedAt),
                 torches: runtime.torches.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), phase: Number(t.phase.toFixed(2)) })),
                 arenaCenter: { ...runtime.arenaCenter }, mapW: runtime.MAP_W, mapH: runtime.MAP_H,
                 mapData: runtime.map.map(r => r.join('')).join(''),
@@ -37,13 +76,20 @@ export function installBridge(runtime) {
                     }
                 }
                 if (data.inventory) { runtime.inventory.dirt = data.inventory.dirt || 0; runtime.inventory.stone = data.inventory.stone || 0; runtime.inventory.ore = data.inventory.ore || 0; runtime.inventory.gel = data.inventory.gel || 0; runtime.inventory.torches = data.inventory.torches ?? 4; runtime.inventory.crowns = data.inventory.crowns || 0; }
+                runtime.buffs = deserializeBuffs(data.buffs, Date.now());
                 if (data.player) {
                     const sx = data.player.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE, sy = data.player.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE;
                     runtime.mpState.mineBackupPos = { x: sx, y: sy };
                     if (runtime.mpState.scene === 'mine') { runtime.player.x = sx; runtime.player.y = sy; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y; }
-                    runtime.player.maxHp = data.player.maxHp || 100; runtime.player.hp = Math.max(1, Math.min(runtime.player.maxHp, data.player.hp ?? runtime.player.maxHp));
+                    const baseMax = (Number.isFinite(data.player.maxHp) && data.player.maxHp > 0) ? Math.round(data.player.maxHp) : 100;
+                    runtime.player.baseMaxHp = baseMax;
+                    const vitalityBonus = (runtime.buffs.vitality?.remainingSec || 0) > 0 ? (runtime.BUFF_DEFS?.vitality?.maxHpBonus || 30) : 0;
+                    runtime.player.maxHp = baseMax + vitalityBonus;
+                    runtime.player.hp = Math.max(1, Math.min(runtime.player.maxHp, Number.isFinite(data.player.hp) ? data.player.hp : runtime.player.maxHp));
                     runtime.player.pickaxeTier = runtime.PICKAXES[data.player.pickaxeTier] ? data.player.pickaxeTier : 'wood';
                     runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.player.iFrames = 0;
+                } else if (runtime.syncBuffEffects) {
+                    runtime.syncBuffEffects();
                 }
                 runtime.torches = Array.isArray(data.torches) ? data.torches : [];
                 if (data.arenaCenter) runtime.arenaCenter = { ...data.arenaCenter };

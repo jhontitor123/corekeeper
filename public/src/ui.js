@@ -46,7 +46,8 @@ export function getUiRefs() {
         joystickZone: document.getElementById('joystick-zone'),
         joystickKnob: document.getElementById('joystick-knob'),
         townStatusBar: document.getElementById('town-status-bar'),
-        townStatusBtns: Array.from(document.querySelectorAll('[data-town-status]'))
+        townStatusBtns: Array.from(document.querySelectorAll('[data-town-status]')),
+        buffHud: document.getElementById('buff-hud')
     };
 }
 
@@ -80,7 +81,33 @@ export function installUi(runtime) {
         runtime.setCraftStatus(runtime.statusCopperPick, curTier >= runtime.PICKAXES.copper.tier);
         runtime.setCraftStatus(runtime.statusGoldPick, curTier >= runtime.PICKAXES.gold.tier);
         runtime.setCraftStatus(runtime.statusCrystalPick, curTier >= runtime.PICKAXES.crystal.tier);
+        if (runtime.renderBuffHUD) runtime.renderBuffHUD();
 
+    };
+
+    runtime.renderBuffHUD = function() {
+        const el = runtime.buffHud;
+        if (!el) return;
+        const defs = runtime.BUFF_DEFS || {};
+        const entries = Object.keys(defs)
+            .filter(id => (runtime.buffs?.[id]?.remainingSec || 0) > 0)
+            .map(id => ({ def: defs[id], rem: runtime.buffs[id].remainingSec }));
+        if (entries.length === 0) {
+            el.classList.add('hidden');
+            el.replaceChildren();
+            return;
+        }
+        el.classList.remove('hidden');
+        const nodes = entries.map(({ def, rem }) => {
+            const s = Math.max(0, Math.ceil(rem));
+            const mm = Math.floor(s / 60);
+            const ss = String(s % 60).padStart(2, '0');
+            const pill = document.createElement('span');
+            pill.className = 'buff-pill buff-pill-' + def.id;
+            pill.textContent = `${def.icon} ${def.shortLabel} ${mm}:${ss}`;
+            return pill;
+        });
+        el.replaceChildren(...nodes);
     };
 
     // Play as Guest button
