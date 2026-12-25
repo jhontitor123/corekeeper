@@ -47,25 +47,84 @@
     <canvas id="gameCanvas"></canvas>
 
     <!-- Main Menu Overlay -->
+    <!-- Main Menu Overlay -->
     <div id="main-menu" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-4" style="background: radial-gradient(circle at center, #241914 0%, #0d0907 100%);">
-        <div class="text-center mb-2">
+        <div class="text-center mb-1">
             <h1 class="text-4xl sm:text-5xl font-extrabold tracking-widest text-amber-300 drop-shadow-[0_4px_16px_rgba(251,191,36,0.35)]">CORE KEEPER</h1>
             <p class="text-xs sm:text-sm text-amber-100/70 tracking-wider uppercase mt-1">Town Lobby Multiplayer &amp; Solo Mine Instance</p>
         </div>
         <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
             <div>
-                <label for="player-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-amber-200/80 mb-1.5">Nickname</label>
+                <label for="player-name-input" class="block text-[11px] font-bold uppercase tracking-wider text-amber-200/80 mb-1">Nickname</label>
                 <input id="player-name-input" type="text" maxlength="16" placeholder="Enter nickname..."
-                    class="w-full px-3.5 py-2.5 rounded-lg bg-stone-900/90 border border-amber-700/60 text-amber-50 text-center font-semibold focus:outline-none focus:border-amber-400" />
+                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-amber-700/60 text-amber-50 text-center font-semibold text-sm focus:outline-none focus:border-amber-400" />
             </div>
-            <button id="btn-play" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-stone-950 font-extrabold text-base tracking-widest transition shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
-                PLAY
+
+            <!-- Tabs Login / Register -->
+            <div class="grid grid-cols-2 gap-1 bg-stone-950/60 p-1 rounded-lg border border-stone-700/70">
+                <button id="tab-login" class="py-1.5 rounded-md text-xs font-bold bg-amber-600 text-stone-950 transition">LOGIN</button>
+                <button id="tab-register" class="py-1.5 rounded-md text-xs font-bold text-amber-200/70 hover:text-amber-100 transition">REGISTER</button>
+            </div>
+
+            <div class="flex flex-col gap-2">
+                <input id="auth-email" type="email" placeholder="Email..."
+                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-sm focus:outline-none focus:border-amber-400" />
+                <input id="auth-password" type="password" placeholder="Password (min 6 char)..."
+                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-sm focus:outline-none focus:border-amber-400" />
+                <p id="auth-error" class="hidden text-[11px] text-rose-400 text-center font-semibold"></p>
+                <button id="btn-auth-submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-stone-950 font-extrabold text-sm tracking-widest transition shadow-[0_4px_16px_rgba(16,185,129,0.4)]">
+                    LOGIN &amp; PLAY
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2 my-0.5">
+                <div class="h-px flex-1 bg-stone-700"></div>
+                <span class="text-[10px] text-stone-400 font-bold uppercase">OR</span>
+                <div class="h-px flex-1 bg-stone-700"></div>
+            </div>
+
+            <button id="btn-play" class="w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/60 text-amber-200 font-bold text-xs tracking-wider transition">
+                PLAY AS GUEST
             </button>
-            <button id="btn-menu-mute" class="w-full py-2 rounded-lg bg-stone-800/80 border border-stone-600/70 text-amber-200 text-xs font-bold tracking-wider">
+            <button id="btn-menu-mute" class="w-full py-1.5 rounded-lg bg-stone-800/80 border border-stone-600/70 text-amber-200 text-xs font-bold tracking-wider">
                 🔊 Sound: ON
             </button>
         </div>
-        <p class="text-[11px] text-stone-400 text-center max-w-xs">Meet other players in the safe Town Lobby, then step into the portal to enter your own private cave instance.</p>
+        <p class="text-[11px] text-amber-300/80 text-center max-w-xs">⚠️ Akun Guest bisa kehilangan data jika browser/cache terhapus. Bind akun di menu Settings setelah masuk.</p>
+    </div>
+
+    <!-- Settings & Bind Account Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
+        <div class="pixel-panel rounded-2xl p-5 w-full max-w-xs flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-amber-900/60 pb-2">
+                <span class="text-amber-200 font-bold tracking-wider text-sm">⚙️ SETTINGS &amp; ACCOUNT</span>
+                <button id="btn-settings-close" class="text-stone-400 hover:text-amber-200 text-base leading-none">✕</button>
+            </div>
+
+            <div id="account-status-box" class="rounded-lg p-2.5 text-xs bg-stone-900/80 border border-stone-700">
+                <div class="font-bold text-amber-300" id="account-type-label">Status: Guest</div>
+                <div class="text-[11px] text-stone-300 mt-0.5" id="account-email-label">Belum terhubung ke email</div>
+            </div>
+
+            <!-- Warning + Bind Form (khusus Guest) -->
+            <div id="bind-section" class="flex flex-col gap-2">
+                <div class="rounded-lg p-2 bg-rose-950/70 border border-rose-500/60 text-[11px] text-rose-200 leading-snug">
+                    ⚠️ <b>Peringatan:</b> Kamu sedang bermain sebagai Guest. Jika tidak di-<b>bind</b> ke Email, data game kamu bisa hilang permanen saat ganti HP atau hapus cache!
+                </div>
+                <input id="bind-email" type="email" placeholder="Email baru untuk bind..."
+                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-xs focus:outline-none focus:border-amber-400" />
+                <input id="bind-password" type="password" placeholder="Password (min 6 char)..."
+                    class="w-full px-3 py-2 rounded-lg bg-stone-900/90 border border-stone-600 text-amber-50 text-xs focus:outline-none focus:border-amber-400" />
+                <p id="bind-error" class="hidden text-[11px] text-rose-400 font-semibold"></p>
+                <button id="btn-bind-submit" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-xs tracking-wider">
+                    BIND ACCOUNT
+                </button>
+            </div>
+
+            <button id="btn-logout" class="w-full py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs tracking-wider">
+                LOGOUT
+            </button>
+        </div>
     </div>
 
     <!-- Top-Left Minimalist Inventory HUD -->
@@ -144,6 +203,9 @@
         </button>
         <button id="btn-mute" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-amber-200" title="Toggle Sound">
             🔊
+        </button>
+        <button id="btn-settings-toggle" class="touch-btn rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-bold text-sky-200" title="Settings & Account">
+            ⚙️
         </button>
         <button id="btn-craft-toggle" class="touch-btn rounded-lg px-3 py-1.5 text-[10px] sm:text-xs font-bold text-emerald-200 border-emerald-600/70">
             CRAFT
