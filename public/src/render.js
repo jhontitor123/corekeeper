@@ -250,11 +250,11 @@ export function installRender(runtime) {
             const pick = (tx + ty) % 3;
             const cName = pick === 0 ? 'prop-crystal-amber' : (pick === 1 ? 'prop-crystal-blue' : 'prop-crystal-green');
             const glowCol = pick === 0 ? '251,191,36' : (pick === 1 ? '56,189,248' : '52,211,153');
-            const pulse = 0.22 + 0.12 * Math.sin(time * 2.6 + tx + ty);
+            const pulse = 0.28 + 0.14 * Math.sin(time * 2.6 + tx + ty);
             ctx.fillStyle = `rgba(${glowCol},${pulse.toFixed(2)})`;
-            ctx.beginPath(); ctx.ellipse(px + 20, py + 26, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(px + 20, py + 29, 14, 7.5, 0, 0, Math.PI * 2); ctx.fill();
             const cPng = getMinePng(cName);
-            if (cPng) { ctx.drawImage(cPng, px + 4, py - 2, 32, 36); return; }
+            if (cPng) { ctx.drawImage(cPng, Math.round(px + 4), Math.round(py + 1), 32, 36); return; }
             const main = pick === 0 ? '#f59e0b' : (pick === 1 ? '#38bdf8' : '#34d399');
             const hi = pick === 0 ? '#fef08a' : (pick === 1 ? '#e0f2fe' : '#d1fae5');
             const lo = pick === 0 ? '#92400e' : (pick === 1 ? '#0369a1' : '#047857');
@@ -299,10 +299,10 @@ export function installRender(runtime) {
         if (seed > 0.855 && seed <= 0.875 && (isSolidAt(tx, ty - 1) || isSolidAt(tx - 1, ty) || isSolidAt(tx + 1, ty))) {
             if (((tx + ty) & 1) === 0) {
                 const jarPng = getMinePng('prop-jar');
-                if (jarPng) { ctx.drawImage(jarPng, px + 8, py + 6, 24, 28); return; }
+                if (jarPng) { ctx.drawImage(jarPng, Math.round(px + 8), Math.round(py + 8), 24, 28); return; }
             }
             const cratePng = getMinePng('prop-crate');
-            if (cratePng) { ctx.drawImage(cratePng, px + 6, py + 6, 28, 28); return; }
+            if (cratePng) { ctx.drawImage(cratePng, Math.round(px + 6), Math.round(py + 8), 28, 28); return; }
             ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(px + 11, py + 26, 18, 4);
             ctx.fillStyle = '#5c3820'; ctx.fillRect(px + 12, py + 14, 16, 14);
             ctx.fillStyle = '#8b5a34'; ctx.fillRect(px + 13, py + 15, 14, 11);
@@ -365,10 +365,25 @@ export function installRender(runtime) {
         ctx.stroke();
     }
 
+    runtime.getMineZoom = function() {
+        const w = runtime.canvas?.width || window.innerWidth || 1280;
+        return w < 640 ? 1.25 : 1.35;
+    };
+
+    runtime.syncMinePointer = function() {
+        if (typeof runtime.mouse.rawScreenX !== 'number' || typeof runtime.mouse.rawScreenY !== 'number') return;
+        const zoom = runtime.mpState.scene === 'mine' ? runtime.getMineZoom() : 1;
+        const hw = runtime.canvas.width / 2;
+        const hh = runtime.canvas.height / 2;
+        runtime.mouse.screenX = (runtime.mouse.rawScreenX - hw) / zoom + hw;
+        runtime.mouse.screenY = (runtime.mouse.rawScreenY - hh) / zoom + hh;
+    };
+
     runtime.resizeCanvas = function() {
         const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
         const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
         runtime.canvas.width = w; runtime.canvas.height = h; runtime.lightCanvas.width = w; runtime.lightCanvas.height = h;
+        runtime.syncMinePointer();
     };
 
     runtime.townArt = new Image();
@@ -700,14 +715,24 @@ export function installRender(runtime) {
             }
             if (minimapEl && !minimapEl.classList.contains('hidden')) minimapEl.classList.add('hidden');
 
-            const offsetX = Math.floor(w / 2 - runtime.camera.x + (Math.random() - 0.5) * runtime.camera.shake);
-            const offsetY = Math.floor(h / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
+            const zoom = runtime.getMineZoom();
+            const halfW = w / 2;
+            const halfH = h / 2;
+            const viewW = w / zoom;
+            const viewH = h / zoom;
+            const shakeX = (Math.random() - 0.5) * runtime.camera.shake;
+            const shakeY = (Math.random() - 0.5) * runtime.camera.shake;
+            const offsetX = Math.round(-runtime.camera.x + shakeX);
+            const offsetY = Math.round(-runtime.camera.y + shakeY);
             const ctx = runtime.ctx;
             const T = runtime.TILE_SIZE;
             ctx.imageSmoothingEnabled = false;
             ctx.fillStyle = '#0d0907'; ctx.fillRect(0, 0, w, h);
-            const startX = Math.max(0, Math.floor(-offsetX / T) - 1), endX = Math.min(runtime.MAP_W - 1, Math.ceil((w - offsetX) / T) + 1);
-            const startY = Math.max(0, Math.floor(-offsetY / T) - 1), endY = Math.min(runtime.MAP_H - 1, Math.ceil((h - offsetY) / T) + 1);
+            ctx.save();
+            ctx.translate(halfW, halfH);
+            ctx.scale(zoom, zoom);
+            const startX = Math.max(0, Math.floor((runtime.camera.x - viewW / 2) / T) - 1), endX = Math.min(runtime.MAP_W - 1, Math.ceil((runtime.camera.x + viewW / 2) / T) + 1);
+            const startY = Math.max(0, Math.floor((runtime.camera.y - viewH / 2) / T) - 1), endY = Math.min(runtime.MAP_H - 1, Math.ceil((runtime.camera.y + viewH / 2) / T) + 1);
 
             const coreDistCheck = (tx, ty) => Math.hypot(tx - runtime.MAP_W / 2, ty - runtime.MAP_H / 2);
             const arenaDistCheck = (tx, ty) => Math.hypot(tx - runtime.arenaCenter.x, ty - runtime.arenaCenter.y);
@@ -810,7 +835,7 @@ export function installRender(runtime) {
             {
                 const acx = (runtime.arenaCenter.x + 0.5) * T + offsetX;
                 const acy = (runtime.arenaCenter.y + 0.5) * T + offsetY;
-                if (acx > -180 && acx < w + 180 && acy > -180 && acy < h + 180) {
+                if (acx > -viewW / 2 - 180 && acx < viewW / 2 + 180 && acy > -viewH / 2 - 180 && acy < viewH / 2 + 180) {
                     ctx.save();
                     ctx.strokeStyle = 'rgba(168, 162, 158, 0.24)';
                     ctx.lineWidth = 6;
@@ -1016,45 +1041,59 @@ export function installRender(runtime) {
                 ctx.fillRect(p.x + offsetX - p.size / 2, p.y + offsetY - p.size / 2, p.size, p.size);
             }
             ctx.globalAlpha = 1;
+            ctx.restore();
 
-            // Lighting darkness layer (preserved 0.42 opacity)
+            // Lighting darkness layer (preserved 0.42 opacity, crisp full-res screen space)
+            const toScreenX = (wx) => (wx + offsetX) * zoom + halfW;
+            const toScreenY = (wy) => (wy + offsetY) * zoom + halfH;
             runtime.lightCtx.globalCompositeOperation = 'source-over';
             runtime.lightCtx.clearRect(0, 0, runtime.lightCanvas.width, runtime.lightCanvas.height);
             runtime.lightCtx.fillStyle = 'rgba(12, 8, 6, 0.42)';
             runtime.lightCtx.fillRect(0, 0, runtime.lightCanvas.width, runtime.lightCanvas.height);
             runtime.lightCtx.globalCompositeOperation = 'destination-out';
             const punchLight = (wx, wy, r) => {
-                const lx = wx + offsetX, ly = wy + offsetY, g = runtime.lightCtx.createRadialGradient(lx, ly, r * 0.1, lx, ly, r);
+                const lx = toScreenX(wx), ly = toScreenY(wy), lr = r * zoom;
+                const g = runtime.lightCtx.createRadialGradient(lx, ly, lr * 0.08, lx, ly, lr);
                 g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-                runtime.lightCtx.fillStyle = g; runtime.lightCtx.beginPath(); runtime.lightCtx.arc(lx, ly, r, 0, Math.PI * 2); runtime.lightCtx.fill();
+                runtime.lightCtx.fillStyle = g; runtime.lightCtx.beginPath(); runtime.lightCtx.arc(lx, ly, lr, 0, Math.PI * 2); runtime.lightCtx.fill();
             };
-            punchLight(runtime.player.x, runtime.player.y, 260 + Math.sin(runtime.globalTime * 4) * 8);
-            punchLight((Math.floor(runtime.MAP_W / 2) + 0.5) * T, (Math.floor(runtime.MAP_H / 2) + 0.5) * T, 300);
-            for (const t of runtime.torches) punchLight(t.x, t.y, 200 + Math.sin(runtime.globalTime * 10 + t.phase) * 8);
-            if (runtime.boss) punchLight(runtime.boss.x, runtime.boss.y, 210);
+            const coreX = (Math.floor(runtime.MAP_W / 2) + 0.5) * T;
+            const coreY = (Math.floor(runtime.MAP_H / 2) + 0.5) * T;
+            const arenaX = (runtime.arenaCenter.x + 0.5) * T;
+            const arenaY = (runtime.arenaCenter.y + 0.5) * T;
+            punchLight(runtime.player.x, runtime.player.y, 285 + Math.sin(runtime.globalTime * 4) * 8);
+            punchLight(coreX, coreY, 330);
+            punchLight(arenaX, arenaY, 240);
+            for (const t of runtime.torches) punchLight(t.x, t.y, 230 + Math.sin(runtime.globalTime * 10 + t.phase) * 9);
+            if (runtime.boss) punchLight(runtime.boss.x, runtime.boss.y, 260);
             ctx.drawImage(runtime.lightCanvas, 0, 0);
 
-            // Subtle warm radial torch & core glow halos (additive 'lighter' pass)
+            // Strengthened warm radial torch, Core, and boss-ring glow halos (additive 'lighter' pass)
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            const drawGlow = (wx, wy, r, rgba0) => {
-                const lx = wx + offsetX, ly = wy + offsetY;
-                if (lx < -r || lx > w + r || ly < -r || ly > h + r) return;
-                const g = ctx.createRadialGradient(lx, ly, r * 0.05, lx, ly, r);
-                g.addColorStop(0, rgba0); g.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+            const drawGlow = (wx, wy, r, rgba0, rgbaMid = null) => {
+                const lx = toScreenX(wx), ly = toScreenY(wy), lr = r * zoom;
+                if (lx < -lr || lx > w + lr || ly < -lr || ly > h + lr) return;
+                const g = ctx.createRadialGradient(lx, ly, lr * 0.04, lx, ly, lr);
+                g.addColorStop(0, rgba0);
+                if (rgbaMid) g.addColorStop(0.45, rgbaMid);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
             };
-            drawGlow(runtime.player.x, runtime.player.y - 10, 120 + Math.sin(runtime.globalTime * 4) * 4, 'rgba(251, 191, 36, 0.11)');
-            drawGlow((Math.floor(runtime.MAP_W / 2) + 0.5) * T, (Math.floor(runtime.MAP_H / 2) + 0.5) * T, 150, 'rgba(34, 211, 238, 0.13)');
+            drawGlow(runtime.player.x, runtime.player.y - 10, 145 + Math.sin(runtime.globalTime * 4) * 5, 'rgba(255, 204, 102, 0.20)', 'rgba(234, 128, 36, 0.08)');
+            drawGlow(coreX, coreY, 175 + Math.sin(runtime.globalTime * 3.5) * 6, 'rgba(56, 189, 248, 0.24)', 'rgba(14, 165, 233, 0.10)');
+            const bossEnraged = runtime.boss && runtime.boss.maxHp > 0 && (runtime.boss.hp / runtime.boss.maxHp) <= 0.45;
+            drawGlow(arenaX, arenaY, 165 + Math.sin(runtime.globalTime * 2.4) * 5, bossEnraged ? 'rgba(244, 63, 94, 0.16)' : 'rgba(52, 211, 153, 0.14)', bossEnraged ? 'rgba(251, 113, 133, 0.06)' : 'rgba(245, 158, 11, 0.05)');
             for (const t of runtime.torches) {
-                drawGlow(t.x, t.y - 8, 125 + Math.sin(runtime.globalTime * 10 + t.phase) * 6, 'rgba(251, 146, 60, 0.16)');
+                const flick = Math.sin(runtime.globalTime * 10 + t.phase) * 7;
+                drawGlow(t.x, t.y - 10, 150 + flick, 'rgba(255, 186, 73, 0.26)', 'rgba(234, 88, 12, 0.12)');
             }
             ctx.restore();
 
-            // Crisp outlined floating damage / drop text
+            // Crisp outlined floating damage / drop text (screen space for sharp legibility)
             ctx.font = 'bold 12px Inter, sans-serif'; ctx.textAlign = 'center';
             for (const f of runtime.floatingDrops) {
-                const fx = f.x + offsetX, fy = f.y + offsetY;
+                const fx = toScreenX(f.x), fy = toScreenY(f.y);
                 ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
                 ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12, 8, 6, 0.9)';
                 ctx.strokeText(f.text, fx, fy);
@@ -1069,6 +1108,7 @@ export function installRender(runtime) {
     runtime.gameLoop = function(ts) {
 
         if (runtime.canvas.width <= 0 || runtime.canvas.height <= 0) runtime.resizeCanvas();
+        if (runtime.syncMinePointer) runtime.syncMinePointer();
         const dt = Math.min(0.05, (ts - runtime.lastTime) / 1000 || 0); runtime.lastTime = ts;
         runtime.update(dt); runtime.draw(); requestAnimationFrame(runtime.gameLoop);
 
