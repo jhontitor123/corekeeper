@@ -106,12 +106,15 @@ export function installUi(runtime) {
     runtime.btnCraftToggle.addEventListener('click', () => runtime.craftPanel.classList.toggle('hidden'));
     runtime.btnCraftClose.addEventListener('click', () => runtime.craftPanel.classList.add('hidden'));
 
-    runtime.craftTorchBtn.addEventListener('click', () => { if (runtime.inventory.dirt >= 2) { runtime.inventory.dirt -= 2; runtime.inventory.torches += 2; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('+2 Torches crafted!'); } else runtime.showToast('Need 2 Dirt/Clay!'); });
-    runtime.craftStonePickBtn.addEventListener('click', () => { if (runtime.PICKAXES[runtime.player.pickaxeTier].tier >= runtime.PICKAXES.stone.tier) return runtime.showToast('Already upgraded!'); if (runtime.inventory.stone >= 5) { runtime.inventory.stone -= 5; runtime.player.pickaxeTier = 'stone'; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('Crafted Stone Pickaxe!'); } else runtime.showToast('Need 5 Stone!'); });
-    runtime.craftCopperPickBtn.addEventListener('click', () => { if (runtime.PICKAXES[runtime.player.pickaxeTier].tier >= runtime.PICKAXES.copper.tier) return runtime.showToast('Already upgraded!'); if (runtime.inventory.ore >= 4 && runtime.inventory.stone >= 4) { runtime.inventory.ore -= 4; runtime.inventory.stone -= 4; runtime.player.pickaxeTier = 'copper'; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('Crafted Copper Pickaxe!'); } else runtime.showToast('Need 4 Ore & 4 Stone!'); });
-    runtime.craftGoldPickBtn.addEventListener('click', () => { if (runtime.PICKAXES[runtime.player.pickaxeTier].tier >= runtime.PICKAXES.gold.tier) return runtime.showToast('Already upgraded!'); if (runtime.inventory.ore >= 6 && runtime.inventory.stone >= 6) { runtime.inventory.ore -= 6; runtime.inventory.stone -= 6; runtime.player.pickaxeTier = 'gold'; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('Crafted Golden Pickaxe!'); } else runtime.showToast('Need 6 Ore & 6 Stone!'); });
-    runtime.craftCrystalPickBtn.addEventListener('click', () => { if (runtime.PICKAXES[runtime.player.pickaxeTier].tier >= runtime.PICKAXES.crystal.tier) return runtime.showToast('Already owned!'); if (runtime.inventory.ore >= 10 && runtime.inventory.gel >= 4) { runtime.inventory.ore -= 10; runtime.inventory.gel -= 4; runtime.player.pickaxeTier = 'crystal'; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('Crafted Crystal Pickaxe!'); } else runtime.showToast('Need 10 Ore & 4 Slime Gel!'); });
-    runtime.craftHealBtn.addEventListener('click', () => { if (runtime.player.hp >= runtime.player.maxHp) return runtime.showToast('HP is already full!'); if (runtime.inventory.gel >= 2) { runtime.inventory.gel -= 2; runtime.player.hp = Math.min(runtime.player.maxHp, runtime.player.hp + 40); runtime.SFX.heal(); runtime.spawnParticles(runtime.player.x, runtime.player.y, '#34d399', 10); runtime.spawnDropText(runtime.player.x, runtime.player.y - 16, '+40 HP', '#34d399'); runtime.updateHUD(); runtime.showToast('Restored 40 HP!'); } else runtime.showToast('Need 2 Slime Gel!'); });
+    runtime.craftTorchBtn.addEventListener('click', () => {
+        if (runtime.tradeTorches) return runtime.tradeTorches({ dirt: 2 }, 2, '2 Dirt/Clay');
+        if (runtime.inventory.dirt >= 2) { runtime.inventory.dirt -= 2; runtime.inventory.torches += 2; runtime.SFX.craft(); runtime.updateHUD(); runtime.showToast('+2 Torches crafted!'); } else runtime.showToast('Need 2 Dirt/Clay!');
+    });
+    runtime.craftStonePickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('stone') : null);
+    runtime.craftCopperPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('copper') : null);
+    runtime.craftGoldPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('gold') : null);
+    runtime.craftCrystalPickBtn.addEventListener('click', () => runtime.craftPickaxe ? runtime.craftPickaxe('crystal') : null);
+    runtime.craftHealBtn.addEventListener('click', () => runtime.craftHealGel ? runtime.craftHealGel() : null);
 
 
 }

@@ -11,6 +11,7 @@ export function installActions(runtime) {
             runtime.btnSceneToggle.textContent = 'TOWN';
             runtime.btnSceneToggle.classList.remove('hidden');
             runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
+            if (runtime.closeBuildingPanel) runtime.closeBuildingPanel();
             runtime.SFX.portal(); runtime.showToast('Entered Solo Mine Instance!');
         } else if (target === 'town' && runtime.mpState.scene !== 'town') {
             if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
@@ -266,6 +267,7 @@ export function installActions(runtime) {
             runtime.mouse.tileX = Math.floor(runtime.mouse.worldX / runtime.TILE_SIZE); runtime.mouse.tileY = Math.floor(runtime.mouse.worldY / runtime.TILE_SIZE);
 
             if (runtime.mpState.scene === 'town') {
+                if (runtime.updateTownBuildings) runtime.updateTownBuildings(dt);
                 if (window.syncMyTownPos) window.syncMyTownPos(runtime.player.x, runtime.player.y, runtime.mpState.name, false);
                 const portal = runtime.TOWN_PORTAL || { x: (runtime.PORTAL_TILE.x + 0.5) * runtime.TILE_SIZE, y: (runtime.PORTAL_TILE.y + 0.5) * runtime.TILE_SIZE, radius: runtime.TILE_SIZE * 0.85 };
                 if (runtime.mpState.portalCooldown <= 0 && Math.hypot(runtime.player.x - portal.x, runtime.player.y - portal.y) < portal.radius) runtime.switchScene('mine');

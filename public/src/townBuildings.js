@@ -1,0 +1,482 @@
+export const PICKAXE_RECIPES = [
+    { tier: 'stone',   label: 'Stone Pickaxe',   stats: '2x Mine | 22 DMG',   cost: { stone: 5 },          costText: '5 Stone',          colorClass: 'text-stone-200' },
+    { tier: 'copper',  label: 'Copper Pickaxe',  stats: '3.5x Mine | 34 DMG', cost: { ore: 4, stone: 4 },  costText: '4 Ore, 4 Stone',   colorClass: 'text-amber-300' },
+    { tier: 'gold',    label: 'Golden Pickaxe',  stats: '5x Mine | 48 DMG',   cost: { ore: 6, stone: 6 },  costText: '6 Ore, 6 Stone',   colorClass: 'text-yellow-300' },
+    { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { ore: 10, gel: 4 },   costText: '10 Ore, 4 Gel',    colorClass: 'text-sky-300' }
+];
+
+export const TOWN_BUILDINGS = [
+    {
+        id: 'blacksmith',
+        name: 'BLACKSMITH',
+        shortLabel: 'Blacksmith',
+        icon: '⚒️',
+        subtitle: 'Pickaxe Forge & Upgrades',
+        x: 350, y: 228, radius: 54,
+        markerX: 348, markerY: 222,
+        ringColor: '245, 158, 11'
+    },
+    {
+        id: 'inn',
+        name: 'INN & REST',
+        shortLabel: 'Inn & Rest',
+        icon: '🛏️',
+        subtitle: 'Warm Hearth & Full Recovery',
+        x: 252, y: 405, radius: 56,
+        markerX: 236, markerY: 392,
+        ringColor: '52, 211, 153'
+    },
+    {
+        id: 'guild',
+        name: 'MINER GUILD',
+        shortLabel: 'Miner Guild',
+        icon: '🛡️',
+        subtitle: 'Quest Board & Portal Guide',
+        x: 614, y: 216, radius: 56,
+        markerX: 614, markerY: 204,
+        ringColor: '103, 232, 249'
+    },
+    {
+        id: 'shop',
+        name: 'SUPPLY SHOP',
+        shortLabel: 'Supply Shop',
+        icon: '🛒',
+        subtitle: 'Torches & Healing Provisions',
+        x: 788, y: 356, radius: 56,
+        markerX: 788, markerY: 344,
+        ringColor: '250, 204, 21'
+    }
+];
+
+const INN_COOLDOWN_SEC = 10;
+
+function hasResources(inv, cost) {
+    return Object.entries(cost).every(([k, amt]) => (inv[k] || 0) >= amt);
+}
+
+function spendResources(inv, cost) {
+    Object.entries(cost).forEach(([k, amt]) => {
+        inv[k] = Math.max(0, (inv[k] || 0) - amt);
+    });
+}
+
+function getDirectionHint(fromX, fromY, toX, toY) {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const dist = Math.round(Math.hypot(dx, dy));
+    if (dist < 24) return 'Right in front of you';
+    const v = dy < -20 ? 'North' : (dy > 20 ? 'South' : '');
+    const h = dx < -20 ? 'West' : (dx > 20 ? 'East' : '');
+    const dir = [v, h].filter(Boolean).join('-') || 'Ahead';
+    return `${dir} (${dist}px)`;
+}
+
+export function installTownBuildings(runtime) {
+    runtime.TOWN_BUILDINGS = TOWN_BUILDINGS;
+    runtime.PICKAXE_RECIPES = PICKAXE_RECIPES;
+    runtime.townUI = {
+        nearbyBuilding: null,
+        activeBuildingId: null,
+        innCooldown: 0
+    };
+
+    const promptBtn = document.getElementById('town-prompt');
+    const promptText = document.getElementById('town-prompt-text');
+    const panelEl = document.getElementById('town-building-panel');
+    const panelIcon = document.getElementById('town-panel-icon');
+    const panelTitle = document.getElementById('town-panel-title');
+    const panelSubtitle = document.getElementById('town-panel-subtitle');
+    const panelBody = document.getElementById('town-panel-body');
+    const panelCloseBtn = document.getElementById('btn-town-panel-close');
+
+    // Shared crafting/economy helpers used by both Craft Panel and Town Buildings
+    runtime.craftPickaxe = function(tier) {
+        const recipe = PICKAXE_RECIPES.find(r => r.tier === tier);
+        if (!recipe) return false;
+        const curTier = runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0;
+        const targetTier = runtime.PICKAXES[tier]?.tier ?? 0;
+        if (curTier >= targetTier) {
+            runtime.showToast(tier === 'crystal' ? 'Already owned!' : 'Already upgraded!');
+            return false;
+        }
+        if (!hasResources(runtime.inventory, recipe.cost)) {
+            runtime.showToast(`Need ${recipe.costText}!`);
+            return false;
+        }
+        spendResources(runtime.inventory, recipe.cost);
+        runtime.player.pickaxeTier = tier;
+        runtime.SFX.craft();
+        runtime.updateHUD();
+        runtime.showToast(`Crafted ${recipe.label}!`);
+        if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
+        return true;
+    };
+
+    runtime.craftHealGel = function() {
+        if (runtime.player.hp >= runtime.player.maxHp) {
+            runtime.showToast('HP is already full!');
+            return false;
+        }
+        if (runtime.inventory.gel < 2) {
+            runtime.showToast('Need 2 Slime Gel!');
+            return false;
+        }
+        runtime.inventory.gel -= 2;
+        runtime.player.hp = Math.min(runtime.player.maxHp, runtime.player.hp + 40);
+        runtime.SFX.heal();
+        runtime.spawnParticles(runtime.player.x, runtime.player.y, '#34d399', 10);
+        runtime.spawnDropText(runtime.player.x, runtime.player.y - 16, '+40 HP', '#34d399');
+        runtime.updateHUD();
+        runtime.showToast('Restored 40 HP!');
+        if (runtime.townUI.activeBuildingId === 'shop') runtime.renderBuildingPanel();
+        return true;
+    };
+
+    runtime.tradeTorches = function(cost, amount, label) {
+        if (!hasResources(runtime.inventory, cost)) {
+            runtime.showToast(`Need ${label}!`);
+            return false;
+        }
+        spendResources(runtime.inventory, cost);
+        runtime.inventory.torches += amount;
+        runtime.SFX.craft();
+        runtime.updateHUD();
+        runtime.showToast(`+${amount} Torches acquired!`);
+        if (runtime.townUI.activeBuildingId === 'shop') runtime.renderBuildingPanel();
+        return true;
+    };
+
+    runtime.restAtInn = function() {
+        if (runtime.townUI.innCooldown > 0) {
+            runtime.showToast(`Inn resting cooldown: ${Math.ceil(runtime.townUI.innCooldown)}s`);
+            return false;
+        }
+        if (runtime.player.hp >= runtime.player.maxHp) {
+            runtime.showToast('HP is already full!');
+            return false;
+        }
+        const healed = Math.ceil(runtime.player.maxHp - runtime.player.hp);
+        runtime.player.hp = runtime.player.maxHp;
+        runtime.townUI.innCooldown = INN_COOLDOWN_SEC;
+        runtime.SFX.heal();
+        runtime.spawnParticles(runtime.player.x, runtime.player.y, '#34d399', 14);
+        runtime.spawnDropText(runtime.player.x, runtime.player.y - 18, `+${healed} HP (Rested)`, '#34d399');
+        runtime.updateHUD();
+        runtime.showToast('Rested at the Inn! HP restored to full.');
+        if (runtime.townUI.activeBuildingId === 'inn') runtime.renderBuildingPanel();
+        return true;
+    };
+
+    runtime.closeBuildingPanel = function() {
+        runtime.townUI.activeBuildingId = null;
+        if (panelEl) panelEl.classList.add('hidden');
+        runtime.refreshTownPrompt();
+    };
+
+    runtime.openBuildingPanel = function(buildingId) {
+        if (runtime.mpState.scene !== 'town') return;
+        const b = TOWN_BUILDINGS.find(item => item.id === buildingId);
+        if (!b || !panelEl) return;
+        runtime.townUI.activeBuildingId = b.id;
+        if (runtime.craftPanel) runtime.craftPanel.classList.add('hidden');
+        panelEl.classList.remove('hidden');
+        runtime.refreshTownPrompt();
+        runtime.renderBuildingPanel();
+    };
+
+    runtime.interactWithNearbyBuilding = function() {
+        if (runtime.mpState.scene !== 'town') return false;
+        if (runtime.townUI.activeBuildingId) {
+            runtime.closeBuildingPanel();
+            return true;
+        }
+        const b = runtime.townUI.nearbyBuilding;
+        if (!b) return false;
+        runtime.SFX.unlock();
+        runtime.openBuildingPanel(b.id);
+        return true;
+    };
+
+    runtime.refreshTownPrompt = function() {
+        if (!promptBtn || !promptText) return;
+        const show = runtime.mpState.scene === 'town' &&
+            Boolean(runtime.townUI.nearbyBuilding) &&
+            !runtime.townUI.activeBuildingId;
+        if (!show) {
+            promptBtn.classList.add('hidden');
+            return;
+        }
+        const b = runtime.townUI.nearbyBuilding;
+        promptText.textContent = `${b.icon} ${b.shortLabel}`;
+        promptBtn.classList.remove('hidden');
+    };
+
+    function createActionRow({ title, sub, badge, badgeClass, disabled, onClick }) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'town-action-row w-full text-left rounded-lg p-2 flex items-center justify-between gap-2' +
+            (disabled ? ' opacity-60 cursor-not-allowed' : '');
+        const left = document.createElement('div');
+        const t = document.createElement('div');
+        t.className = 'font-bold text-xs';
+        t.textContent = title;
+        const s = document.createElement('div');
+        s.className = 'text-[10px] town-muted';
+        s.textContent = sub;
+        left.append(t, s);
+
+        const right = document.createElement('span');
+        right.className = badgeClass;
+        right.textContent = badge;
+        btn.append(left, right);
+        if (!disabled) btn.addEventListener('click', onClick);
+        return btn;
+    }
+
+    runtime.renderBuildingPanel = function() {
+        const id = runtime.townUI.activeBuildingId;
+        const b = TOWN_BUILDINGS.find(item => item.id === id);
+        if (!b || !panelBody || !panelTitle || !panelSubtitle || !panelIcon) return;
+
+        panelIcon.textContent = b.icon;
+        panelTitle.textContent = b.name;
+        panelSubtitle.textContent = b.subtitle;
+        panelBody.innerHTML = '';
+
+        const curTier = runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0;
+
+        if (id === 'blacksmith') {
+            const note = document.createElement('div');
+            note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
+            note.textContent = `Current: ${runtime.PICKAXES[runtime.player.pickaxeTier].name} (${runtime.PICKAXES[runtime.player.pickaxeTier].damage} DMG)`;
+            panelBody.appendChild(note);
+
+            // Wood starter row
+            panelBody.appendChild(createActionRow({
+                title: 'Wood Pickaxe',
+                sub: '1x Mine | 12 DMG | Starter tool',
+                badge: curTier === 0 ? 'EQUIPPED' : 'OWNED',
+                badgeClass: 'town-badge-owned text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: true,
+                onClick: () => {}
+            }));
+
+            PICKAXE_RECIPES.forEach(recipe => {
+                const targetTier = runtime.PICKAXES[recipe.tier].tier;
+                const owned = curTier >= targetTier;
+                const canAfford = !owned && hasResources(runtime.inventory, recipe.cost);
+                panelBody.appendChild(createActionRow({
+                    title: recipe.label,
+                    sub: `${recipe.stats} | ${recipe.costText}`,
+                    badge: owned ? 'OWNED' : (canAfford ? 'UPGRADE' : 'NEED'),
+                    badgeClass: owned
+                        ? 'town-badge-owned text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap'
+                        : (canAfford
+                            ? 'town-badge-ready text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap'
+                            : 'town-badge-locked text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap'),
+                    disabled: owned,
+                    onClick: () => runtime.craftPickaxe(recipe.tier)
+                }));
+            });
+        } else if (id === 'inn') {
+            const hpPct = Math.round((runtime.player.hp / runtime.player.maxHp) * 100);
+            const info = document.createElement('div');
+            info.className = 'town-info-box rounded-lg p-2.5 text-[11px] flex flex-col gap-1';
+            const line1 = document.createElement('div');
+            line1.className = 'font-bold';
+            line1.textContent = `Current HP: ${Math.ceil(runtime.player.hp)} / ${runtime.player.maxHp} (${hpPct}%)`;
+            const line2 = document.createElement('div');
+            line2.className = 'town-muted text-[10px]';
+            line2.textContent = runtime.townUI.innCooldown > 0
+                ? `Hearth warming up: ${Math.ceil(runtime.townUI.innCooldown)}s remaining`
+                : 'Rest to restore HP to full (free, 10s cooldown).';
+            info.append(line1, line2);
+            panelBody.appendChild(info);
+
+            const isFull = runtime.player.hp >= runtime.player.maxHp;
+            const onCd = runtime.townUI.innCooldown > 0;
+            panelBody.appendChild(createActionRow({
+                title: 'Rest by the Hearth',
+                sub: isFull ? 'You are already at full HP.' : 'Restore HP to 100% instantly.',
+                badge: onCd ? `${Math.ceil(runtime.townUI.innCooldown)}s` : (isFull ? 'FULL' : 'REST'),
+                badgeClass: (onCd || isFull)
+                    ? 'town-badge-locked text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap'
+                    : 'town-badge-ready text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: onCd || isFull,
+                onClick: () => runtime.restAtInn()
+            }));
+        } else if (id === 'shop') {
+            const invNote = document.createElement('div');
+            invNote.className = 'town-info-box rounded-lg p-2 text-[10px]';
+            invNote.textContent = `Stock: ${runtime.inventory.dirt} Dirt · ${runtime.inventory.stone} Stone · ${runtime.inventory.ore} Ore · ${runtime.inventory.gel} Gel · ${runtime.inventory.torches} Torches`;
+            panelBody.appendChild(invNote);
+
+            panelBody.appendChild(createActionRow({
+                title: '2x Torch',
+                sub: 'Cost: 2 Dirt/Clay',
+                badge: runtime.inventory.dirt >= 2 ? 'BUY' : 'NEED',
+                badgeClass: (runtime.inventory.dirt >= 2 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: false,
+                onClick: () => runtime.tradeTorches({ dirt: 2 }, 2, '2 Dirt/Clay')
+            }));
+            panelBody.appendChild(createActionRow({
+                title: '2x Torch (Stone Trade)',
+                sub: 'Cost: 2 Stone',
+                badge: runtime.inventory.stone >= 2 ? 'BUY' : 'NEED',
+                badgeClass: (runtime.inventory.stone >= 2 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: false,
+                onClick: () => runtime.tradeTorches({ stone: 2 }, 2, '2 Stone')
+            }));
+            panelBody.appendChild(createActionRow({
+                title: '4x Torch (Ore Trade)',
+                sub: 'Cost: 1 Ore',
+                badge: runtime.inventory.ore >= 1 ? 'BUY' : 'NEED',
+                badgeClass: (runtime.inventory.ore >= 1 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: false,
+                onClick: () => runtime.tradeTorches({ ore: 1 }, 4, '1 Ore')
+            }));
+            const fullHp = runtime.player.hp >= runtime.player.maxHp;
+            const canHeal = !fullHp && runtime.inventory.gel >= 2;
+            panelBody.appendChild(createActionRow({
+                title: 'Healing Gel (+40 HP)',
+                sub: 'Cost: 2 Slime Gel',
+                badge: fullHp ? 'FULL' : (canHeal ? 'USE' : 'NEED'),
+                badgeClass: (canHeal ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: fullHp,
+                onClick: () => runtime.craftHealGel()
+            }));
+        } else if (id === 'guild') {
+            const portal = runtime.TOWN_PORTAL || { x: 480, y: 158 };
+            const hint = getDirectionHint(runtime.player.x, runtime.player.y, portal.x, portal.y);
+            const saveStatus = document.getElementById('save-status')?.textContent || 'Cloud: Waiting';
+            const accountStatus = document.getElementById('account-type-label')?.textContent || 'Status: Guest';
+
+            const makeCard = (heading, text, sub = '') => {
+                const box = document.createElement('div');
+                box.className = 'town-info-box rounded-lg p-2.5 text-[11px] flex flex-col gap-0.5';
+                const h = document.createElement('div');
+                h.className = 'font-bold text-[10px] uppercase tracking-wider town-muted';
+                h.textContent = heading;
+                const main = document.createElement('div');
+                main.className = 'font-bold';
+                main.textContent = text;
+                box.append(h, main);
+                if (sub) {
+                    const s = document.createElement('div');
+                    s.className = 'text-[10px] town-muted';
+                    s.textContent = sub;
+                    box.appendChild(s);
+                }
+                return box;
+            };
+
+            const bossAlive = Boolean(runtime.boss);
+            panelBody.appendChild(makeCard(
+                'Objective: King Slime',
+                bossAlive ? `Active (${Math.ceil(runtime.boss.hp)} / ${runtime.boss.maxHp} HP)` : 'Defeated!',
+                bossAlive
+                    ? `Crowns earned: ${runtime.inventory.crowns} · Break minions to drop its shield.`
+                    : `Crowns earned: ${runtime.inventory.crowns} · Use NEW MAP inside the mine for a fresh cave.`
+            ));
+            panelBody.appendChild(makeCard(
+                'Mine Portal Direction',
+                hint,
+                'Walk into the glowing purple arch north of the crystal plaza.'
+            ));
+            panelBody.appendChild(makeCard(
+                'Cloud Save & Account',
+                saveStatus,
+                accountStatus
+            ));
+        }
+    };
+
+    runtime.updateTownBuildings = function(dt) {
+        if (runtime.townUI.innCooldown > 0) {
+            const prevSec = Math.ceil(runtime.townUI.innCooldown);
+            runtime.townUI.innCooldown = Math.max(0, runtime.townUI.innCooldown - dt);
+            if (runtime.townUI.activeBuildingId === 'inn' && Math.ceil(runtime.townUI.innCooldown) !== prevSec) {
+                runtime.renderBuildingPanel();
+            }
+        }
+
+        if (runtime.mpState.scene !== 'town') {
+            if (runtime.townUI.nearbyBuilding) runtime.townUI.nearbyBuilding = null;
+            if (runtime.townUI.activeBuildingId) runtime.closeBuildingPanel();
+            else runtime.refreshTownPrompt();
+            return;
+        }
+
+        let closest = null;
+        let closestDist = Infinity;
+        for (const b of TOWN_BUILDINGS) {
+            const d = Math.hypot(runtime.player.x - b.x, runtime.player.y - b.y);
+            if (d <= b.radius && d < closestDist) {
+                closest = b;
+                closestDist = d;
+            }
+        }
+
+        const prevId = runtime.townUI.nearbyBuilding?.id || null;
+        const nextId = closest?.id || null;
+        runtime.townUI.nearbyBuilding = closest;
+
+        if (runtime.townUI.activeBuildingId && nextId !== runtime.townUI.activeBuildingId) {
+            runtime.closeBuildingPanel();
+        } else if (prevId !== nextId) {
+            runtime.refreshTownPrompt();
+        }
+    };
+
+    runtime.drawTownBuildings = function(offsetX, offsetY) {
+        const ctx = runtime.ctx;
+        const nearbyId = runtime.townUI.nearbyBuilding?.id || null;
+        const pulse = 0.55 + 0.35 * Math.sin(runtime.globalTime * 3.8);
+
+        for (const b of TOWN_BUILDINGS) {
+            const isNear = b.id === nearbyId;
+            const mx = b.markerX + offsetX;
+            const my = b.markerY + offsetY;
+            const alpha = isNear ? 0.92 : (0.35 + pulse * 0.25);
+
+            ctx.save();
+            // Subtle floor ring at building entrance
+            ctx.strokeStyle = `rgba(${b.ringColor}, ${alpha.toFixed(2)})`;
+            ctx.lineWidth = isNear ? 3 : 2;
+            ctx.beginPath();
+            ctx.ellipse(mx, my + 8, isNear ? 22 + pulse * 3 : 16, isNear ? 10 + pulse * 1.5 : 7, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Compact floating sign label above entrance
+            ctx.font = 'bold 9px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            const label = `${b.icon} ${b.shortLabel.toUpperCase()}`;
+            const tw = ctx.measureText(label).width;
+            const boxW = tw + 10;
+            const boxH = 15;
+            const bx = Math.round(mx - boxW / 2);
+            const by = Math.round(my - 18 - (isNear ? 2 : 0));
+
+            ctx.fillStyle = isNear ? 'rgba(20, 32, 38, 0.94)' : 'rgba(18, 22, 24, 0.72)';
+            ctx.strokeStyle = isNear ? `rgba(${b.ringColor}, 0.95)` : `rgba(${b.ringColor}, 0.55)`;
+            ctx.lineWidth = isNear ? 1.5 : 1;
+            ctx.fillRect(bx, by, boxW, boxH);
+            ctx.strokeRect(bx, by, boxW, boxH);
+
+            ctx.fillStyle = isNear ? '#fff4d6' : '#e6d7b7';
+            ctx.fillText(label, mx, by + 11);
+            ctx.restore();
+        }
+    };
+
+    if (promptBtn) {
+        promptBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            runtime.interactWithNearbyBuilding();
+        });
+    }
+    if (panelCloseBtn) {
+        panelCloseBtn.addEventListener('click', () => runtime.closeBuildingPanel());
+    }
+}

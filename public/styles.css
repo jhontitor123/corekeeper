@@ -79,6 +79,8 @@
         #main-menu:not(.hidden) ~ .md\:flex.fixed.bottom-3,
         #main-menu:not(.hidden) ~ #mobile-actions,
         #main-menu:not(.hidden) ~ #joystick-zone,
+        #main-menu:not(.hidden) ~ #town-prompt,
+        #main-menu:not(.hidden) ~ #town-building-panel,
         #main-menu:not(.hidden) ~ #recall-hud { visibility: hidden; }
         #main-menu h1 {
             color: #66d5ed;
@@ -212,6 +214,45 @@
         #craft-panel .text-sky-300 { color: #285b75; }
         #craft-panel .text-emerald-300 { color: #326a42; }
         #craft-panel [id^="status-"] { color: #5b4829; background: #e6d2a6; border-color: #ad8a53; }
+        #town-building-panel {
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(21rem, 90vw);
+            max-height: 78vh;
+            padding: 0.875rem;
+            color: var(--ui-paper-ink);
+            border: 3px solid #8d693b;
+            background: linear-gradient(145deg, #f3e3bf, #d7bd8c);
+            box-shadow: inset 0 0 0 2px rgba(255, 247, 218, .72), 0 12px 32px rgba(0, 0, 0, .58);
+        }
+        #town-building-panel .border-b { border-color: #aa8955; }
+        #town-building-panel #btn-town-panel-close { color: #6a4c2c; }
+        #town-building-panel .town-muted { color: #6b583d; }
+        #town-building-panel .town-info-box {
+            color: #42341f;
+            background: rgba(255, 247, 222, .58);
+            border: 1px solid #b09261;
+        }
+        #town-building-panel .town-action-row {
+            color: #382c1d;
+            background: rgba(255, 248, 225, .66);
+            border: 1px solid #aa8a58;
+            box-shadow: inset 0 1px rgba(255, 255, 255, .45);
+        }
+        #town-building-panel .town-action-row:not(.cursor-not-allowed):hover {
+            background: #fff1cd;
+            border-color: #bb873c;
+        }
+        #town-building-panel .town-badge-owned { color: #26593b; background: #cce8d4; border: 1px solid #599972; }
+        #town-building-panel .town-badge-ready { color: #fff6df; background: linear-gradient(#d9a441, #a96e26); border: 1px solid #80501f; }
+        #town-building-panel .town-badge-locked { color: #6b5a41; background: #e3d1a8; border: 1px solid #ad8a53; }
+        #town-prompt {
+            border-color: #e3bc73 !important;
+            background: linear-gradient(180deg, rgba(61, 55, 45, .96), rgba(27, 29, 28, .98));
+            color: #f9e6ba;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, .55);
+        }
 
         /* HUD panels stay readable over both the town and mine scenes. */
         #hud-left .pixel-panel,

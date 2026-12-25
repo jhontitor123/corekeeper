@@ -25,6 +25,14 @@ export function installInput(runtime) {
         if (runtime.mpState.scene === 'menu') return;
         if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
         runtime.keys[e.code] = true;
+        if (e.code === 'KeyE' && runtime.mpState.scene === 'town' && runtime.interactWithNearbyBuilding) {
+            runtime.interactWithNearbyBuilding();
+            return;
+        }
+        if (e.code === 'Escape' && runtime.townUI?.activeBuildingId && runtime.closeBuildingPanel) {
+            runtime.closeBuildingPanel();
+            return;
+        }
         if (e.code === 'KeyF' && runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(true);
         if (e.code === 'KeyR' && runtime.mpState.scene === 'mine') { runtime.generateMap(); runtime.showToast('New cave generated!'); }
     });

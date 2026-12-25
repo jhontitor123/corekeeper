@@ -12,6 +12,7 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 - `src/world.js` — tile helpers, map generation, boss minion spawning.
 - `src/actions.js` — scene transitions, collision/mining/combat, boss and frame updates.
 - `src/render.js` — canvas resize, town/player/game rendering, animation loop.
+- `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, and shared economy/crafting helpers.
 - `src/input.js` — keyboard, mouse, touch, and joystick input.
 - `src/ui.js` — HUD/menu/crafting DOM refs, toast, HUD refresh, button listeners.
 - `src/bridge.js` — `window.__GAME_BRIDGE__` used by the cloud module.

@@ -36,6 +36,10 @@ export function installRender(runtime) {
             ctx.restore();
         }
 
+        if (runtime.mpState.scene === 'town' && runtime.drawTownBuildings) {
+            runtime.drawTownBuildings(offsetX, offsetY);
+        }
+
         Object.values(runtime.mpState.others).forEach(op => {
             op.x += (op.tx - op.x) * 0.25; op.y += (op.ty - op.y) * 0.25;
             const ox = Math.floor(op.x + offsetX), oy = Math.floor(op.y + offsetY);
