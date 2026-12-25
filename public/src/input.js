@@ -34,12 +34,19 @@ export function installInput(runtime) {
             runtime.interactWithNearbyBuilding();
             return;
         }
+        if (e.code === 'Escape' && runtime.resetGuard?.isArmed()) {
+            runtime.resetGuard.cancel();
+            return;
+        }
         if (e.code === 'Escape' && runtime.townUI?.activeBuildingId && runtime.closeBuildingPanel) {
             runtime.closeBuildingPanel();
             return;
         }
         if (e.code === 'KeyF' && runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(true);
-        if (e.code === 'KeyR' && runtime.mpState.scene === 'mine') { runtime.generateMap(); runtime.showToast('New cave generated!'); }
+        if (e.code === 'KeyR' && runtime.mpState.scene === 'mine') {
+            if (runtime.requestMapReset) runtime.requestMapReset();
+            else { runtime.generateMap(); runtime.showToast('New cave generated!'); }
+        }
     });
     window.addEventListener('keyup', e => { runtime.keys[e.code] = false; });
     runtime.canvas.addEventListener('mousemove', e => { const r = runtime.canvas.getBoundingClientRect(); runtime.mouse.screenX = e.clientX - r.left; runtime.mouse.screenY = e.clientY - r.top; });

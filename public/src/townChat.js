@@ -1,3 +1,5 @@
+import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
+
 const MAX_VISIBLE = 30;
 const MAX_TEXT = 120;
 const MAX_NAME = 16;
@@ -168,14 +170,14 @@ export function installTownChat(runtime) {
                 isConnected = true;
                 renderMessages();
                 renderStatus();
-            }, () => {
+            }, (err) => {
                 isConnected = false;
-                renderStatus();
+                showStatus(normalizeFirebaseError(err, 'Chat sedang offline.'), true);
             });
         } catch (err) {
             console.error('Town chat listen error:', err);
             isConnected = false;
-            renderStatus();
+            showStatus(normalizeFirebaseError(err, 'Chat sedang offline.'), true);
         }
     }
 
@@ -211,7 +213,9 @@ export function installTownChat(runtime) {
             console.error('Town chat send error:', err);
             if (!inputEl.value) inputEl.value = text;
             isConnected = false;
-            showStatus('Not sent - chat offline', true);
+            const friendly = normalizeFirebaseError(err, 'Pesan gagal terkirim.');
+            showStatus(friendly, true);
+            if (runtime.showToast) runtime.showToast(friendly);
         }
     }
 

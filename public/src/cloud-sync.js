@@ -1,3 +1,5 @@
+import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
+
 export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, push, onValue, onDisconnect }) {
     const SAVE_DEBOUNCE_MS = 1200;
     const HEARTBEAT_MS = 6000;
@@ -148,6 +150,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         } catch (err) {
             console.error("Cloud save error:", err);
             bridge.setSaveStatus("Save failed");
+            bridge.showToast(normalizeFirebaseError(err, "Gagal menyimpan progres ke cloud."));
             return false;
         } finally {
             isSaving = false;
@@ -196,6 +199,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         } catch (err) {
             console.error("Cloud load error:", err);
             bridge.setSaveStatus("Load failed");
+            bridge.showToast(normalizeFirebaseError(err, "Gagal memuat data dari cloud."));
         }
         return false;
     };

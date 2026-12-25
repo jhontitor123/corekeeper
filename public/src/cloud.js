@@ -1,5 +1,6 @@
 import { firebaseConfig, NICK_COOLDOWN_MS } from './config.js';
-import { installCloudSync } from './cloud-sync.js?v=town-chat-1';
+import { installCloudSync } from './cloud-sync.js?v=qa-polish-1';
+import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
     getAuth, signInAnonymously, signInWithEmailAndPassword,
@@ -169,7 +170,7 @@ window.loginAsGuestAndStart = async function () {
     } catch (err) {
         console.warn("Guest login failed:", err);
         window.__GAME_BRIDGE__?.setSaveStatus("Cloud: Error");
-        window.__GAME_BRIDGE__?.showToast("Guest cloud login gagal! Cek Anonymous Auth di Firebase.");
+        window.__GAME_BRIDGE__?.showToast(normalizeFirebaseError(err, "Login Guest gagal. Coba lagi sebentar."));
     }
 };
 
@@ -228,7 +229,7 @@ btnAuthSubmit.addEventListener("click", async () => {
             : err.code === "auth/invalid-credential" ? "Email atau password salah."
             : err.code === "auth/invalid-email" ? "Format email tidak valid."
             : err.code === "auth/operation-not-allowed" ? "Aktifkan Email/Password di Firebase Console."
-            : (err.message || "Gagal login/register.");
+            : normalizeFirebaseError(err, "Gagal login/register.");
         authError.classList.remove("hidden");
     } finally {
         btnAuthSubmit.disabled = false;
@@ -271,10 +272,11 @@ btnSaveNickname.addEventListener("click", async () => {
         window.__GAME_BRIDGE__?.showToast("Nama berhasil diperbarui!");
     } catch (e) {
         if (prevName) window.__GAME_BRIDGE__?.setPlayerName(prevName);
-        nickStatusMsg.textContent = "Gagal menyimpan nama. Coba lagi.";
+        const msg = normalizeFirebaseError(e, "Gagal menyimpan nama. Coba lagi.");
+        nickStatusMsg.textContent = msg;
         nickStatusMsg.className = "text-[11px] font-semibold text-rose-400 leading-snug";
         nickStatusMsg.classList.remove("hidden");
-        window.__GAME_BRIDGE__?.showToast("Gagal update nama.");
+        window.__GAME_BRIDGE__?.showToast(msg);
     }
 });
 
@@ -304,7 +306,7 @@ btnBindSubmit.addEventListener("click", async () => {
             err.code === "auth/email-already-in-use" ? "Email sudah dipakai akun lain."
             : err.code === "auth/credential-already-in-use" ? "Akun email ini sudah terdaftar."
             : err.code === "auth/invalid-email" ? "Format email tidak valid."
-            : (err.message || "Gagal bind akun.");
+            : normalizeFirebaseError(err, "Gagal bind akun.");
         bindError.classList.remove("hidden");
     } finally {
         btnBindSubmit.disabled = false;

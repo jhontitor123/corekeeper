@@ -1,3 +1,56 @@
+export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
+    let armed = false;
+    let timer = null;
+
+    function clearTimer() {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    }
+
+    function setArmed(next) {
+        armed = !!next;
+        if (typeof onArmChange === 'function') onArmChange(armed);
+    }
+
+    function cancel() {
+        clearTimer();
+        if (armed) setArmed(false);
+    }
+
+    function trigger() {
+        if (!armed) {
+            setArmed(true);
+            clearTimer();
+            timer = setTimeout(() => {
+                timer = null;
+                setArmed(false);
+            }, timeoutMs);
+            return false;
+        }
+        clearTimer();
+        setArmed(false);
+        if (typeof onConfirm === 'function') onConfirm();
+        return true;
+    }
+
+    function confirm() {
+        if (!armed) return false;
+        clearTimer();
+        setArmed(false);
+        if (typeof onConfirm === 'function') onConfirm();
+        return true;
+    }
+
+    return {
+        isArmed() { return armed; },
+        trigger,
+        confirm,
+        cancel
+    };
+}
+
 export function getUiRefs() {
     return {
         mainMenuEl: document.getElementById('main-menu'),
@@ -28,6 +81,9 @@ export function getUiRefs() {
         recallBar: document.getElementById('recall-bar'),
         recallText: document.getElementById('recall-text'),
         btnReset: document.getElementById('btn-reset'),
+        resetConfirmModal: document.getElementById('reset-confirm-modal'),
+        btnResetConfirmCancel: document.getElementById('btn-reset-confirm-cancel'),
+        btnResetConfirmGo: document.getElementById('btn-reset-confirm-go'),
         btnCraftToggle: document.getElementById('btn-craft-toggle'),
         btnCraftClose: document.getElementById('btn-craft-close'),
         craftPanel: document.getElementById('craft-panel'),
@@ -131,7 +187,28 @@ export function installUi(runtime) {
     runtime.btnTorch.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); if (runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(false); }, { passive: false });
     runtime.btnTorch.addEventListener('click', () => { if (runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(false); });
     runtime.btnMute.addEventListener('click', () => { runtime.SFX.unlock(); const m = runtime.SFX.toggleMute(); runtime.btnMute.textContent = m ? '🔇' : '🔊'; runtime.btnMenuMute.textContent = m ? '🔇 Sound: OFF' : '🔊 Sound: ON'; runtime.showToast(m ? 'Sound Off' : 'Sound On'); });
-    runtime.btnReset.addEventListener('click', () => { runtime.generateMap(); runtime.showToast('New cave generated!'); });
+    runtime.resetGuard = createResetGuard({
+        timeoutMs: 6000,
+        onArmChange(armed) {
+            if (runtime.resetConfirmModal) runtime.resetConfirmModal.classList.toggle('hidden', !armed);
+            if (runtime.btnReset) {
+                runtime.btnReset.textContent = armed ? 'YAKIN?' : 'NEW MAP';
+                runtime.btnReset.classList.toggle('is-armed', armed);
+            }
+        },
+        onConfirm() {
+            runtime.generateMap();
+            runtime.showToast('New cave generated!');
+        }
+    });
+    runtime.requestMapReset = function() {
+        const confirmed = runtime.resetGuard.trigger();
+        if (!confirmed) runtime.showToast('Yakin reset map? Konfirmasi sekali lagi.', 2500);
+        return confirmed;
+    };
+    runtime.btnReset.addEventListener('click', () => runtime.requestMapReset());
+    if (runtime.btnResetConfirmCancel) runtime.btnResetConfirmCancel.addEventListener('click', () => runtime.resetGuard.cancel());
+    if (runtime.btnResetConfirmGo) runtime.btnResetConfirmGo.addEventListener('click', () => runtime.resetGuard.confirm());
     runtime.btnCraftToggle.addEventListener('click', () => runtime.craftPanel.classList.toggle('hidden'));
     runtime.btnCraftClose.addEventListener('click', () => runtime.craftPanel.classList.add('hidden'));
 

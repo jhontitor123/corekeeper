@@ -83,6 +83,7 @@
         #main-menu:not(.hidden) ~ #town-building-panel,
         #main-menu:not(.hidden) ~ #town-chat-panel,
         #main-menu:not(.hidden) ~ #town-minimap,
+        #main-menu:not(.hidden) ~ #reset-confirm-modal,
         #main-menu:not(.hidden) ~ #recall-hud { visibility: hidden; }
         #main-menu h1 {
             color: #66d5ed;
@@ -476,6 +477,39 @@
         #town-prompt,
         #recall-hud {
             bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+        }
+
+        /* Two-step NEW MAP confirmation modal (navy/parchment/brass theme) */
+        #reset-confirm-modal {
+            background: rgba(5, 12, 17, .74);
+            backdrop-filter: blur(3px);
+        }
+        #reset-confirm-modal > .pixel-panel {
+            color: var(--ui-paper-ink);
+            border: 3px solid #8d693b;
+            background: linear-gradient(145deg, #f3e3bf, #d7bd8c);
+            box-shadow: inset 0 0 0 2px rgba(255, 247, 218, .72), 0 12px 32px rgba(0, 0, 0, .58);
+        }
+        #reset-confirm-modal .border-b { border-color: #ae8b53; }
+        #reset-confirm-title { color: #634820; }
+        .reset-confirm-desc { color: #42341f; }
+        .reset-btn-cancel {
+            color: #42341f;
+            background: rgba(255, 248, 225, .68);
+            border: 1px solid #9f7d4d;
+        }
+        .reset-btn-cancel:hover { background: #fff4d9; }
+        .reset-btn-go {
+            color: #fff2e8;
+            background: linear-gradient(#a95345, #7d332c);
+            border: 1px solid #702d27;
+            box-shadow: 0 2px 0 #5b221e;
+        }
+        .reset-btn-go:hover { filter: brightness(1.08); }
+        #btn-reset.is-armed {
+            border-color: #e06c5c !important;
+            background: linear-gradient(180deg, #9b3f34, #6d2822) !important;
+            color: #fff4eb !important;
         }
 
         /* HUD panels stay readable over both the town and mine scenes. */

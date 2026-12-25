@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Core Keeper Prototype</title>
-    <link rel="stylesheet" href="styles.css?v=nav-polish-1">
+    <link rel="stylesheet" href="styles.css?v=qa-polish-1">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 
 </head>
@@ -348,12 +348,32 @@
         </div>
     </div>
 
+    <!-- Two-Step NEW MAP Confirmation Modal -->
+    <div id="reset-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="reset-confirm-title">
+        <div class="pixel-panel rounded-xl p-4 w-full max-w-xs flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b pb-2">
+                <span id="reset-confirm-title" class="font-extrabold tracking-wider text-sm">RESET MAP?</span>
+            </div>
+            <p class="text-xs leading-snug reset-confirm-desc">
+                Map aktif saat ini akan diganti dengan gua baru. Lanjutkan?
+            </p>
+            <div class="flex items-center justify-end gap-2">
+                <button id="btn-reset-confirm-cancel" type="button" class="reset-btn-cancel px-3 py-1.5 rounded text-xs font-bold">
+                    BATAL
+                </button>
+                <button id="btn-reset-confirm-go" type="button" class="reset-btn-go px-3 py-1.5 rounded text-xs font-extrabold tracking-wider">
+                    RESET MAP
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification / Victory Banner -->
     <div id="toast" class="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-1.5 rounded-full pixel-panel text-amber-200 text-xs sm:text-sm font-bold opacity-0 transition-opacity duration-200 pointer-events-none whitespace-nowrap"></div>
 
 
 
     <!-- Firebase Authentication, Cloud Firestore Auto-Save, Nickname Cooldown & RTDB Town Lobby -->
-    <script type="module" src="src/main.js?v=nav-polish-1"></script>
+    <script type="module" src="src/main.js?v=qa-polish-1"></script>
 </body>
 </html>
