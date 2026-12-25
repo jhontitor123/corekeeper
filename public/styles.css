@@ -82,6 +82,7 @@
         #main-menu:not(.hidden) ~ #town-prompt,
         #main-menu:not(.hidden) ~ #town-building-panel,
         #main-menu:not(.hidden) ~ #town-chat-panel,
+        #main-menu:not(.hidden) ~ #town-minimap,
         #main-menu:not(.hidden) ~ #recall-hud { visibility: hidden; }
         #main-menu h1 {
             color: #66d5ed;
@@ -296,11 +297,11 @@
         /* Collapsible Town Mini Chat (Bottom-Left) */
         #town-chat-panel {
             position: fixed;
-            bottom: 1rem;
-            left: 1rem;
+            bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+            left: calc(1rem + env(safe-area-inset-left, 0px));
             z-index: 30;
             width: 18rem;
-            max-width: calc(100vw - 1.5rem);
+            max-width: calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
             pointer-events: auto;
         }
         #town-chat-header {
@@ -422,6 +423,61 @@
         #town-chat-body.hidden,
         #btn-town-chat-close.hidden { display: none !important; }
 
+        /* Compact Town Minimap (Bottom-Right desktop, Top-Right mobile below actions) */
+        #town-minimap {
+            position: fixed;
+            bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+            right: calc(1rem + env(safe-area-inset-right, 0px));
+            z-index: 25;
+            width: 158px;
+            padding: 3px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        #town-minimap.hidden { display: none !important; }
+        #town-minimap-canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 2px;
+            border: 1px solid rgba(152, 119, 71, 0.55);
+            background: #141d22;
+        }
+        .town-minimap-legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 1px 4px;
+            padding: 1px 2px 0;
+            font-size: 7.5px;
+            font-weight: 700;
+            color: #d8cdb4;
+            line-height: 1.2;
+        }
+        .town-minimap-legend .mm-p { color: #c084fc; }
+        .town-minimap-legend .mm-b { color: #fbbf24; }
+        .town-minimap-legend .mm-g { color: #67e8f9; }
+        .town-minimap-legend .mm-i { color: #6ee7b7; }
+        .town-minimap-legend .mm-s { color: #fde047; }
+
+        /* Safe-area inset support for HUD and touch controls */
+        #hud-left {
+            top: calc(.75rem + env(safe-area-inset-top, 0px));
+            left: calc(.75rem + env(safe-area-inset-left, 0px));
+        }
+        #hud-actions {
+            top: calc(.75rem + env(safe-area-inset-top, 0px));
+            right: calc(.75rem + env(safe-area-inset-right, 0px));
+        }
+        body > .md\:flex.fixed.bottom-3 {
+            bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
+        }
+        #town-prompt,
+        #recall-hud {
+            bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+        }
+
         /* HUD panels stay readable over both the town and mine scenes. */
         #hud-left .pixel-panel,
         #boss-hud,
@@ -452,19 +508,29 @@
         button:focus-visible, input:focus-visible { outline: 2px solid #67d5eb; outline-offset: 2px; }
 
         @media (max-width: 640px) {
-            #main-menu { padding: .75rem; }
+            #main-menu { padding: calc(.75rem + env(safe-area-inset-top, 0px)) calc(.75rem + env(safe-area-inset-right, 0px)) calc(.75rem + env(safe-area-inset-bottom, 0px)) calc(.75rem + env(safe-area-inset-left, 0px)); }
             #main-menu > div:first-child { margin-bottom: 0; }
             #main-menu .pixel-panel { padding: 1rem; }
-            #hud-left { top: .5rem; left: .5rem; max-width: 72vw; gap: .35rem; }
+            #hud-left { top: calc(.5rem + env(safe-area-inset-top, 0px)); left: calc(.5rem + env(safe-area-inset-left, 0px)); max-width: 66vw; gap: .35rem; }
             #hud-left > div:nth-child(2) { gap: .35rem; padding: .35rem .45rem; font-size: 10px; }
             #hud-left > div:nth-child(2) > div { gap: 2px; }
             #hud-left > div:nth-child(2) > div:nth-child(n+5) { padding-left: .3rem; }
-            #hud-actions { top: .5rem; right: .5rem; max-width: 45vw; gap: .35rem; }
+            #hud-actions { top: calc(.5rem + env(safe-area-inset-top, 0px)); right: calc(.5rem + env(safe-area-inset-right, 0px)); max-width: 44vw; gap: .35rem; }
             #hud-actions .touch-btn { padding: .35rem .5rem; font-size: 10px; }
-            #craft-panel { top: 3.25rem; right: .5rem; width: min(18rem, 88vw); }
-            #joystick-zone { bottom: 1rem; left: 1rem; width: 6.25rem; height: 6.25rem; }
-            #town-chat-panel { bottom: 8.25rem; left: .75rem; width: min(15.5rem, calc(100vw - 1.5rem)); }
+            #town-minimap {
+                bottom: auto;
+                top: calc(9.85rem + env(safe-area-inset-top, 0px));
+                right: calc(.5rem + env(safe-area-inset-right, 0px));
+                width: 112px;
+                padding: 2px;
+            }
+            .town-minimap-legend { font-size: 6.5px; gap: 0 3px; }
+            #craft-panel { top: calc(3.25rem + env(safe-area-inset-top, 0px)); right: calc(.5rem + env(safe-area-inset-right, 0px)); width: min(18rem, 88vw); }
+            #joystick-zone { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: calc(1rem + env(safe-area-inset-left, 0px)); width: 6.25rem; height: 6.25rem; }
+            #mobile-actions { bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px)); right: calc(1.25rem + env(safe-area-inset-right, 0px)); }
+            #town-chat-panel { bottom: calc(8.25rem + env(safe-area-inset-bottom, 0px)); left: calc(.75rem + env(safe-area-inset-left, 0px)); width: min(15.5rem, calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); }
             .town-chat-list { max-height: 5.5rem; }
+            #town-prompt, #recall-hud { bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
             #btn-torch { width: 3.4rem; height: 3.4rem; }
             #btn-mine { width: 4.4rem; height: 4.4rem; }
         }

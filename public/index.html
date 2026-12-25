@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Core Keeper Prototype</title>
-    <link rel="stylesheet" href="styles.css?v=crown-buffs-1">
+    <link rel="stylesheet" href="styles.css?v=nav-polish-1">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 
 </head>
@@ -287,6 +287,18 @@
         </div>
     </div>
 
+    <!-- Compact Town Minimap (Bottom-Right desktop, Top-Right mobile below actions) -->
+    <div id="town-minimap" class="hidden pixel-panel rounded-lg pointer-events-none" aria-hidden="true">
+        <canvas id="town-minimap-canvas" width="152" height="86"></canvas>
+        <div class="town-minimap-legend">
+            <span><b class="mm-p">P</b> Portal</span>
+            <span><b class="mm-b">B</b> Smith</span>
+            <span><b class="mm-g">G</b> Guild</span>
+            <span><b class="mm-i">I</b> Inn</span>
+            <span><b class="mm-s">S</b> Shop</span>
+        </div>
+    </div>
+
     <!-- Mobile Virtual Joystick (Bottom-Left) -->
     <div id="joystick-zone" class="fixed bottom-6 left-6 z-20 w-28 h-28 rounded-full bg-stone-900/45 border border-amber-500/40 flex items-center justify-center md:hidden">
         <div id="joystick-knob" class="w-12 h-12 rounded-full bg-amber-500/55 border border-amber-300/80 shadow-lg pointer-events-none"></div>
@@ -342,6 +354,6 @@
 
 
     <!-- Firebase Authentication, Cloud Firestore Auto-Save, Nickname Cooldown & RTDB Town Lobby -->
-    <script type="module" src="src/main.js?v=crown-buffs-1"></script>
+    <script type="module" src="src/main.js?v=nav-polish-1"></script>
 </body>
 </html>

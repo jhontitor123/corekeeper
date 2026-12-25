@@ -5,13 +5,13 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 ## Where to edit
 
 - `index.html` — page structure and stable DOM IDs only.
-- `styles.css` — generated Tailwind utilities followed by the hand-written navy/parchment/brass skin.
+- `styles.css` — generated Tailwind utilities followed by the hand-written navy/parchment/brass skin, `#town-minimap`, and `env(safe-area-inset-*)` responsive rules.
 - `src/config.js` — world dimensions, tile data, pickaxe data, Firebase config, and nickname cooldown.
 - `src/state.js` — initial mutable game state (`createState`).
 - `src/audio.js` — sound effects and mute state.
 - `src/world.js` — tile helpers, map generation, boss minion spawning.
 - `src/actions.js` — scene transitions, collision/mining/combat, boss, active buff timer tick & mining speed multiplier, and frame updates.
-- `src/render.js` — canvas resize, town/player/game rendering, subtle active buff aura rings around the player, animation loop.
+- `src/render.js` — canvas resize, town/player/game rendering, compact Town minimap (`#town-minimap` / 5 markers: Portal, Blacksmith, Miner Guild, Inn & Rest, Supply Shop), subtle active buff aura rings, and Mine slime/King Slime hit-flash, low-HP enrage tint, and slam telegraph rings.
 - `src/townBuildings.js` — interactive town lobby buildings (`BLACKSMITH`, `INN & REST`, `MINER GUILD`, `SUPPLY SHOP`), proximity prompts, building panels, shared economy/crafting helpers, and Crown-based temporary buff definitions/exchange (`BUFF_DEFS`: `miningBoost` +50% mining speed, `vitality` +30 max HP & +2 HP/s regen).
 - `src/townChat.js` — collapsible Town mini chat (`window.__TOWN_CHAT__`), client-side cap of 30 recent messages, 1500ms send cooldown, trimmed/clamped text (120 chars) & name (16 chars), status tag normalization (`Ready`/`Mining`/`AFK`), offline/disconnected fallback, and input focus guards.
 - `src/input.js` — keyboard, mouse, touch, and joystick input.

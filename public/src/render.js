@@ -131,6 +131,92 @@ export function installRender(runtime) {
         runtime.ctx.globalAlpha = 1;
     };
 
+    const minimapEl = document.getElementById('town-minimap');
+    const minimapCanvas = document.getElementById('town-minimap-canvas');
+    const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+    const MINIMAP_MARKERS = [
+        { key: 'portal',     code: 'P', color: '#c084fc', bg: '#2e1065' },
+        { key: 'blacksmith', code: 'B', color: '#fbbf24', bg: '#451a03' },
+        { key: 'guild',      code: 'G', color: '#67e8f9', bg: '#083344' },
+        { key: 'inn',        code: 'I', color: '#6ee7b7', bg: '#064e3b' },
+        { key: 'shop',       code: 'S', color: '#fde047', bg: '#422006' }
+    ];
+
+    function drawTownMinimap() {
+        if (!minimapEl) return;
+        const inTown = runtime.mpState.scene === 'town';
+        minimapEl.classList.toggle('hidden', !inTown);
+        if (!inTown || !minimapCtx || !minimapCanvas) return;
+
+        const townW = runtime.TOWN_WORLD_W || (runtime.TOWN_W * runtime.TILE_SIZE);
+        const townH = runtime.TOWN_WORLD_H || (townW * 9 / 16);
+        const mw = minimapCanvas.width;
+        const mh = minimapCanvas.height;
+        const sx = mw / townW;
+        const sy = mh / townH;
+
+        minimapCtx.clearRect(0, 0, mw, mh);
+        if (runtime.townArtReady) {
+            minimapCtx.globalAlpha = 0.88;
+            minimapCtx.drawImage(runtime.townArt, 0, 0, mw, mh);
+            minimapCtx.globalAlpha = 1;
+            minimapCtx.fillStyle = 'rgba(10, 18, 24, 0.28)';
+            minimapCtx.fillRect(0, 0, mw, mh);
+        } else {
+            minimapCtx.fillStyle = '#182126';
+            minimapCtx.fillRect(0, 0, mw, mh);
+        }
+
+        // Draw 5 landmark markers (Portal + 4 Town buildings)
+        const buildings = runtime.TOWN_BUILDINGS || [];
+        const points = {};
+        if (runtime.TOWN_PORTAL) points.portal = runtime.TOWN_PORTAL;
+        for (const b of buildings) points[b.id] = b;
+
+        minimapCtx.font = 'bold 8px Inter, sans-serif';
+        minimapCtx.textAlign = 'center';
+        minimapCtx.textBaseline = 'middle';
+        for (const m of MINIMAP_MARKERS) {
+            const pt = points[m.key];
+            if (!pt) continue;
+            const mx = Math.max(7, Math.min(mw - 7, pt.x * sx));
+            const my = Math.max(7, Math.min(mh - 7, pt.y * sy));
+            minimapCtx.fillStyle = m.bg;
+            minimapCtx.strokeStyle = m.color;
+            minimapCtx.lineWidth = 1.4;
+            minimapCtx.beginPath();
+            minimapCtx.arc(mx, my, 5.5, 0, Math.PI * 2);
+            minimapCtx.fill();
+            minimapCtx.stroke();
+            minimapCtx.fillStyle = m.color;
+            minimapCtx.fillText(m.code, mx, my + 0.5);
+        }
+
+        // Other online players
+        Object.values(runtime.mpState.others || {}).forEach(op => {
+            const ox = Math.max(2, Math.min(mw - 2, op.x * sx));
+            const oy = Math.max(2, Math.min(mh - 2, op.y * sy));
+            minimapCtx.fillStyle = '#67e8f9';
+            minimapCtx.beginPath();
+            minimapCtx.arc(ox, oy, 2.2, 0, Math.PI * 2);
+            minimapCtx.fill();
+        });
+
+        // Local player pulsing dot
+        const px = Math.max(3, Math.min(mw - 3, runtime.player.x * sx));
+        const py = Math.max(3, Math.min(mh - 3, runtime.player.y * sy));
+        const pulse = 0.5 + 0.5 * Math.sin(runtime.globalTime * 5.2);
+        minimapCtx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + pulse * 0.4).toFixed(2)})`;
+        minimapCtx.lineWidth = 1.5;
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, py, 4.2 + pulse * 1.4, 0, Math.PI * 2);
+        minimapCtx.stroke();
+        minimapCtx.fillStyle = '#fef08a';
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, py, 2.5, 0, Math.PI * 2);
+        minimapCtx.fill();
+    }
+
     runtime.draw = function() {
         try {
             const w = runtime.canvas.width, h = runtime.canvas.height;
@@ -152,8 +238,10 @@ export function installRender(runtime) {
                 runtime.drawTown(0, 0);
                 if (runtime.mpState.scene === 'town') runtime.drawPlayerSprite(0, 0);
                 runtime.ctx.restore();
+                drawTownMinimap();
                 return;
             }
+            if (minimapEl && !minimapEl.classList.contains('hidden')) minimapEl.classList.add('hidden');
 
             const offsetX = Math.floor(w / 2 - runtime.camera.x + (Math.random() - 0.5) * runtime.camera.shake);
             const offsetY = Math.floor(h / 2 - runtime.camera.y + (Math.random() - 0.5) * runtime.camera.shake);
@@ -197,6 +285,19 @@ export function installRender(runtime) {
             if (runtime.boss && (runtime.boss.state === 'telegraph' || runtime.boss.state === 'jump')) {
                 const tx = runtime.boss.targetX + offsetX, ty = runtime.boss.targetY + offsetY, pulse = 0.75 + Math.sin(runtime.globalTime * 18) * 0.25;
                 runtime.ctx.fillStyle = `rgba(244, 63, 94, ${0.18 * pulse})`; runtime.ctx.beginPath(); runtime.ctx.arc(tx, ty, 98, 0, Math.PI * 2); runtime.ctx.fill();
+                // Inner countdown fill/ring for clearer slam timing without changing hitbox.
+                const progress = runtime.boss.state === 'telegraph'
+                    ? Math.max(0, Math.min(1, 1 - runtime.boss.stateTimer / 1.0))
+                    : Math.max(0, Math.min(1, runtime.boss.jumpProgress || 0));
+                if (runtime.boss.state === 'telegraph') {
+                    runtime.ctx.fillStyle = `rgba(251, 113, 133, ${(0.08 + progress * 0.16).toFixed(2)})`;
+                    runtime.ctx.beginPath(); runtime.ctx.arc(tx, ty, 12 + progress * 86, 0, Math.PI * 2); runtime.ctx.fill();
+                } else {
+                    const ringR = Math.max(14, 98 * (1 - progress * 0.78));
+                    runtime.ctx.strokeStyle = `rgba(253, 224, 71, ${(0.45 + progress * 0.45).toFixed(2)})`;
+                    runtime.ctx.lineWidth = 2.5;
+                    runtime.ctx.beginPath(); runtime.ctx.arc(tx, ty, ringR, 0, Math.PI * 2); runtime.ctx.stroke();
+                }
                 runtime.ctx.strokeStyle = `rgba(251, 113, 133, ${0.9 * pulse})`; runtime.ctx.lineWidth = 3; runtime.ctx.setLineDash([8, 6]); runtime.ctx.beginPath(); runtime.ctx.arc(tx, ty, 98, 0, Math.PI * 2); runtime.ctx.stroke(); runtime.ctx.setLineDash([]);
             }
 
@@ -211,22 +312,48 @@ export function installRender(runtime) {
                 const sxp = Math.floor(s.x + offsetX), syp = Math.floor(s.y + offsetY), sq = Math.sin(s.bouncePhase) * 2.5;
                 const w = (s.isBossMinion ? 18 : 22) + sq, h = (s.isBossMinion ? 13 : 16) - sq * 0.7;
                 runtime.ctx.fillStyle = 'rgba(0,0,0,0.35)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(sxp, syp + 8, s.isBossMinion ? 10 : 12, 5, 0, 0, Math.PI * 2); runtime.ctx.fill();
+                if (s.flashTimer > 0) {
+                    const fa = Math.min(1, s.flashTimer / 0.14);
+                    runtime.ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 * fa).toFixed(2)})`;
+                    runtime.ctx.lineWidth = 2;
+                    runtime.ctx.beginPath(); runtime.ctx.ellipse(sxp, syp + 1, w * 0.62, h * 0.62, 0, 0, Math.PI * 2); runtime.ctx.stroke();
+                }
                 runtime.ctx.fillStyle = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#34d399' : '#10b981'); runtime.ctx.fillRect(sxp - w / 2, syp + 6 - h, w, h);
-                runtime.ctx.fillStyle = s.flashTimer > 0 ? '#ffffff' : (s.isBossMinion ? '#a7f3d0' : '#34d399'); runtime.ctx.fillRect(sxp - w / 2 + 2, syp + 6 - h - 2, w - 4, 4);
+                runtime.ctx.fillStyle = s.flashTimer > 0 ? '#fef9c3' : (s.isBossMinion ? '#a7f3d0' : '#34d399'); runtime.ctx.fillRect(sxp - w / 2 + 2, syp + 6 - h - 2, w - 4, 4);
                 if (s.isBossMinion && s.flashTimer <= 0) { runtime.ctx.fillStyle = '#facc15'; runtime.ctx.fillRect(sxp - 4, syp + 6 - h - 6, 8, 4); runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillRect(sxp - 1, syp + 6 - h - 8, 2, 2); }
                 if (s.flashTimer <= 0) { runtime.ctx.fillStyle = '#064e3b'; runtime.ctx.fillRect(sxp - 4, syp - 2, 3, 4); runtime.ctx.fillRect(sxp + 2, syp - 2, 3, 4); }
                 if (s.hp < s.maxHp) { runtime.ctx.fillStyle = '#1c1917'; runtime.ctx.fillRect(sxp - 12, syp - h - 10, 24, 4); runtime.ctx.fillStyle = '#f43f5e'; runtime.ctx.fillRect(sxp - 11, syp - h - 9, 22 * Math.max(0, s.hp / s.maxHp), 2); }
             }
             if (runtime.boss) {
                 const bx = Math.floor(runtime.boss.x + offsetX), byGround = Math.floor(runtime.boss.y + offsetY), by = byGround - Math.floor(runtime.boss.jumpHeight);
-                const sq = runtime.boss.state === 'telegraph' ? 10 : Math.sin(runtime.boss.bouncePhase) * 5, w = 56 + sq, h = 42 - sq * 0.6;
-                runtime.ctx.fillStyle = 'rgba(0,0,0,0.45)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(bx, byGround + 16, Math.max(16, 30 - runtime.boss.jumpHeight * 0.16), 11, 0, 0, Math.PI * 2); runtime.ctx.fill();
-                runtime.ctx.fillStyle = runtime.boss.flashTimer > 0 ? '#ffffff' : '#059669'; runtime.ctx.fillRect(bx - w / 2, by + 16 - h, w, h);
-                runtime.ctx.fillStyle = runtime.boss.flashTimer > 0 ? '#ffffff' : '#10b981'; runtime.ctx.fillRect(bx - w / 2 + 4, by + 16 - h - 5, w - 8, h - 6);
-                runtime.ctx.fillStyle = runtime.boss.flashTimer > 0 ? '#ffffff' : '#6ee7b7'; runtime.ctx.fillRect(bx - w / 2 + 8, by + 16 - h - 3, 14, 6);
+                const isTelegraph = runtime.boss.state === 'telegraph';
+                const isEnraged = runtime.boss.maxHp > 0 && (runtime.boss.hp / runtime.boss.maxHp) <= 0.45;
+                const sq = isTelegraph ? 10 + Math.sin(runtime.globalTime * 28) * 2.5 : Math.sin(runtime.boss.bouncePhase) * 5, w = 56 + sq, h = 42 - sq * 0.6;
+                const shadowAlpha = isTelegraph ? 0.62 : 0.45;
+                runtime.ctx.fillStyle = `rgba(0,0,0,${shadowAlpha})`; runtime.ctx.beginPath(); runtime.ctx.ellipse(bx, byGround + 16, Math.max(16, (isTelegraph ? 34 : 30) - runtime.boss.jumpHeight * 0.16), isTelegraph ? 13 : 11, 0, 0, Math.PI * 2); runtime.ctx.fill();
+                if (isEnraged && runtime.boss.flashTimer <= 0) {
+                    const ep = 0.5 + 0.5 * Math.sin(runtime.globalTime * 9);
+                    runtime.ctx.save();
+                    runtime.ctx.strokeStyle = `rgba(244, 63, 94, ${(0.35 + ep * 0.35).toFixed(2)})`;
+                    runtime.ctx.lineWidth = 3;
+                    runtime.ctx.beginPath(); runtime.ctx.ellipse(bx, byGround + 16, 36 + ep * 4, 15 + ep * 2, 0, 0, Math.PI * 2); runtime.ctx.stroke();
+                    runtime.ctx.restore();
+                }
+                if (runtime.boss.flashTimer > 0) {
+                    const ba = Math.min(1, runtime.boss.flashTimer / 0.14);
+                    runtime.ctx.strokeStyle = `rgba(255, 255, 255, ${(0.65 * ba).toFixed(2)})`;
+                    runtime.ctx.lineWidth = 3;
+                    runtime.ctx.beginPath(); runtime.ctx.ellipse(bx, by - 4, w * 0.6, h * 0.65, 0, 0, Math.PI * 2); runtime.ctx.stroke();
+                }
+                const bodyBase = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#047857' : '#059669');
+                const bodyTop = runtime.boss.flashTimer > 0 ? '#fef9c3' : (isEnraged ? '#059669' : '#10b981');
+                const bodyShine = runtime.boss.flashTimer > 0 ? '#ffffff' : (isEnraged ? '#fda4af' : '#6ee7b7');
+                runtime.ctx.fillStyle = bodyBase; runtime.ctx.fillRect(bx - w / 2, by + 16 - h, w, h);
+                runtime.ctx.fillStyle = bodyTop; runtime.ctx.fillRect(bx - w / 2 + 4, by + 16 - h - 5, w - 8, h - 6);
+                runtime.ctx.fillStyle = bodyShine; runtime.ctx.fillRect(bx - w / 2 + 8, by + 16 - h - 3, 14, 6);
                 if (runtime.boss.flashTimer <= 0) {
-                    runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillRect(bx - 13, by - 4, 8, 9); runtime.ctx.fillRect(bx + 5, by - 4, 8, 9);
-                    runtime.ctx.fillStyle = '#f43f5e'; runtime.ctx.fillRect(bx - 11, by - 1, 4, 4); runtime.ctx.fillRect(bx + 7, by - 1, 4, 4);
+                    runtime.ctx.fillStyle = isEnraged ? '#fecdd3' : '#fef08a'; runtime.ctx.fillRect(bx - 13, by - 4, 8, 9); runtime.ctx.fillRect(bx + 5, by - 4, 8, 9);
+                    runtime.ctx.fillStyle = isEnraged ? '#e11d48' : '#f43f5e'; runtime.ctx.fillRect(bx - 11, by - 1, 4, 4); runtime.ctx.fillRect(bx + 7, by - 1, 4, 4);
                 }
                 const crownY = by + 16 - h - 18;
                 runtime.ctx.fillStyle = '#eab308'; runtime.ctx.fillRect(bx - 16, crownY + 8, 32, 8); runtime.ctx.fillRect(bx - 16, crownY, 7, 10); runtime.ctx.fillRect(bx - 4, crownY - 3, 8, 13); runtime.ctx.fillRect(bx + 9, crownY, 7, 10);
