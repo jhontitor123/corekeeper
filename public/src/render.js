@@ -16,13 +16,11 @@ export function installRender(runtime) {
         const ctx = runtime.ctx, w = runtime.canvas.width, h = runtime.canvas.height;
         ctx.fillStyle = '#211b17'; ctx.fillRect(0, 0, w, h);
         if (runtime.townArtReady) {
-            const scale = Math.min(w / runtime.townArt.naturalWidth, h / runtime.townArt.naturalHeight);
-            const dw = runtime.townArt.naturalWidth * scale, dh = runtime.townArt.naturalHeight * scale;
-            ctx.drawImage(runtime.townArt, (w - dw) / 2, (h - dh) / 2, dw, dh);
+            ctx.drawImage(runtime.townArt, offsetX, offsetY + 72, runtime.TOWN_W * runtime.TILE_SIZE, runtime.TOWN_W * runtime.TILE_SIZE * 9 / 16);
         }
         Object.values(runtime.mpState.others).forEach(op => {
             op.x += (op.tx - op.x) * 0.25; op.y += (op.ty - op.y) * 0.25;
-            const ox = Math.floor(w / 2 + (op.x - runtime.player.x) * 0.42), oy = Math.floor(h / 2 + (op.y - runtime.player.y) * 0.42);
+            const ox = Math.floor(op.x + offsetX), oy = Math.floor(op.y + offsetY);
             ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(ox, oy + 10, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#46bed1'; ctx.fillRect(ox - 8, oy - 4, 16, 13);
             ctx.fillStyle = '#f3dca8'; ctx.fillRect(ox - 7, oy - 15, 14, 11);
@@ -37,14 +35,12 @@ export function installRender(runtime) {
 
         if (runtime.player.iFrames > 0 && Math.floor(runtime.globalTime * 16) % 2 === 0) runtime.ctx.globalAlpha = 0.55;
         const pxp = Math.floor(runtime.player.x + offsetX), pyp = Math.floor(runtime.player.y + offsetY), bob = Math.abs(Math.sin(runtime.player.walkTime)) * 3;
-        runtime.ctx.fillStyle = 'rgba(0,0,0,0.4)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp, pyp + 10, 11, 5, 0, 0, Math.PI * 2); runtime.ctx.fill();
-        runtime.ctx.fillStyle = '#3b82f6'; runtime.ctx.fillRect(pxp - 8, pyp - bob - 4, 16, 13);
-        runtime.ctx.fillStyle = '#78350f'; runtime.ctx.fillRect(pxp - 8, pyp - bob + 4, 16, 3);
-        runtime.ctx.fillStyle = '#fde68a'; runtime.ctx.fillRect(pxp - 7, pyp - bob - 15, 14, 11);
-        runtime.ctx.fillStyle = '#1e293b'; runtime.ctx.fillRect(pxp - 4, pyp - bob - 10, 2, 3); runtime.ctx.fillRect(pxp + 2, pyp - bob - 10, 2, 3);
-        runtime.ctx.fillStyle = '#f59e0b'; runtime.ctx.fillRect(pxp - 9, pyp - bob - 20, 18, 7);
-        runtime.ctx.fillStyle = '#fbbf24'; runtime.ctx.fillRect(pxp - 7, pyp - bob - 22, 14, 3);
-        runtime.ctx.fillStyle = '#fef9c3'; runtime.ctx.fillRect(pxp - 3, pyp - bob - 19, 6, 4);
+        runtime.ctx.fillStyle = 'rgba(35,24,16,.5)'; runtime.ctx.beginPath(); runtime.ctx.ellipse(pxp,pyp+10,12,5,0,0,Math.PI*2); runtime.ctx.fill();
+        runtime.ctx.fillStyle = '#5a3928'; runtime.ctx.fillRect(pxp-8,pyp-bob-4,16,14);
+        runtime.ctx.fillStyle = '#c99a63'; runtime.ctx.fillRect(pxp-7,pyp-bob-15,14,11);
+        runtime.ctx.fillStyle = '#38261c'; runtime.ctx.fillRect(pxp-4,pyp-bob-10,2,3); runtime.ctx.fillRect(pxp+2,pyp-bob-10,2,3);
+        runtime.ctx.fillStyle = '#843b24'; runtime.ctx.beginPath(); runtime.ctx.arc(pxp,pyp-bob-16,10,Math.PI,Math.PI*2); runtime.ctx.fill();
+        runtime.ctx.fillStyle = '#d29852'; runtime.ctx.fillRect(pxp-10,pyp-bob-17,20,3);
         if (runtime.mpState.scene === 'town') { runtime.ctx.font = 'bold 11px Inter, sans-serif'; runtime.ctx.textAlign = 'center'; runtime.ctx.fillStyle = '#000'; runtime.ctx.fillText(runtime.mpState.name, pxp + 1, pyp - bob - 26); runtime.ctx.fillStyle = '#fef08a'; runtime.ctx.fillText(runtime.mpState.name, pxp, pyp - bob - 27); }
         if (runtime.mpState.scene === 'mine' && (runtime.mouse.leftDown || runtime.touchMine.canvasActive || runtime.touchMine.buttonHeld) && (runtime.getActiveMiningTarget() || runtime.findAttackableEnemy())) {
             runtime.ctx.save(); runtime.ctx.translate(pxp + 8, pyp - bob); runtime.ctx.rotate(Math.sin(runtime.player.swingTime) * 0.8 + 0.5);

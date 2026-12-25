@@ -16,7 +16,7 @@ export function installActions(runtime) {
             if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
             runtime.mpState.scene = 'town'; runtime.mpState.portalCooldown = 1.2;
             runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
-            runtime.player.x = (runtime.TOWN_W / 2) * runtime.TILE_SIZE; runtime.player.y = (runtime.TOWN_H / 2 + 2) * runtime.TILE_SIZE;
+            runtime.player.x = (runtime.TOWN_W / 2) * runtime.TILE_SIZE; runtime.player.y = 9 * runtime.TILE_SIZE;
             runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y;
             runtime.bossHud.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
             runtime.hudSceneBadge.textContent = `TOWN (Online: ${Math.max(1, runtime.mpState.townOnlineCount)})`;
@@ -65,9 +65,17 @@ export function installActions(runtime) {
     runtime.moveEntityWithCollision = function(ent, dx, dy) {
 
         if (runtime.mpState.scene === 'town') {
-            const min = runtime.TILE_SIZE + ent.radius;
-            ent.x = Math.max(min, Math.min((runtime.TOWN_W - 1) * runtime.TILE_SIZE - ent.radius, ent.x + dx));
-            ent.y = Math.max(min, Math.min((runtime.TOWN_H - 1) * runtime.TILE_SIZE - ent.radius, ent.y + dy));
+            const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
+            const blocked = (x,y) => {
+                const rects = [[145,55,340,270],[610,35,810,275],[0,300,205,505],[790,245,960,510],[0,0,960,55],[0,570,960,650]];
+                if (rects.some(([l,t,rr,b]) => x+r>l && x-r<rr && y+r>t && y-r<b)) return true;
+                // Water moat segments; leave the four illustrated bridges open.
+                const water = (x>245&&x<715&&y>275&&y<330)||(x>245&&x<715&&y>480&&y<530)||(x>250&&x<315&&y>300&&y<500)||(x>650&&x<715&&y>300&&y<500);
+                const bridge = (x>270&&x<345&&y>300&&y<350)||(x>615&&x<690&&y>300&&y<350)||(x>445&&x<515&&y>260&&y<325)||(x>445&&x<515&&y>485&&y<555);
+                return water && !bridge;
+            };
+            if (!blocked(nx,ent.y)) ent.x=nx; if (!blocked(ent.x,ny)) ent.y=ny;
+            ent.x=Math.max(r,Math.min(runtime.TOWN_W*runtime.TILE_SIZE-r,ent.x)); ent.y=Math.max(65+r,Math.min(560-r,ent.y));
             return;
         }
         const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
