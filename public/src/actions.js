@@ -76,7 +76,7 @@ export function installActions(runtime) {
                     [345, 0, 435, 192],   // upper-left portal pond & fence
                     [525, 0, 615, 192],   // upper-right portal pond & fence
                     [590, 0, 960, 175],   // mine shed & cave tunnel
-                    [765, 175, 960, 328], // market stall
+                    [845, 180, 960, 295], // market stall (keep bridge corridor to its left open)
                     [0, 195, 212, 425],   // inn house
                     [265, 458, 345, 520], // bottom-left crates
                     [605, 458, 690, 520], // bottom-right crates
@@ -90,10 +90,10 @@ export function installActions(runtime) {
                 const moatDist = Math.hypot((x - 480) / 182, (y - 315) / 118);
                 const water = moatDist > 1.0 && moatDist < 1.38 && y > 235 && y < 485;
                 if (water) {
-                    const westBridge = x > 232 && x < 296 && y > 282 && y < 336;
-                    const eastBridge = x > 664 && x < 728 && y > 282 && y < 336;
-                    const swBridge = x > 268 && x < 366 && y > 376 && y < 438;
-                    const seBridge = x > 592 && x < 690 && y > 376 && y < 438;
+                    const westBridge = x > 220 && x < 306 && y > 274 && y < 344;
+                    const eastBridge = x > 650 && x < 840 && y > 292 && y < 338;
+                    const swBridge = x > 258 && x < 376 && y > 370 && y < 444;
+                    const seBridge = x > 582 && x < 700 && y > 370 && y < 444;
                     const southStairs = x > 448 && x < 512 && y > 410 && y < 492;
                     const nwStairs = x > 320 && x < 386 && y > 198 && y < 264;
                     const neStairs = x > 570 && x < 638 && y > 198 && y < 264;

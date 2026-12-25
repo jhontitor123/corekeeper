@@ -1,12 +1,12 @@
-import * as config from './config.js?v=town-buildings-1';
-import { createState } from './state.js?v=town-buildings-1';
+import * as config from './config.js?v=town-buildings-2';
+import { createState } from './state.js?v=town-buildings-2';
 import { SFX } from './audio.js';
 import { installWorld } from './world.js';
-import { installActions } from './actions.js?v=town-buildings-1';
-import { installInput } from './input.js?v=town-buildings-1';
-import { getUiRefs, installUi } from './ui.js?v=town-buildings-1';
-import { installTownBuildings } from './townBuildings.js?v=town-buildings-1';
-import { installRender } from './render.js?v=town-buildings-1';
+import { installActions } from './actions.js?v=town-buildings-2';
+import { installInput } from './input.js?v=town-buildings-2';
+import { getUiRefs, installUi } from './ui.js?v=town-buildings-2';
+import { installTownBuildings } from './townBuildings.js?v=town-buildings-2';
+import { installRender } from './render.js?v=town-buildings-2';
 import { installBridge } from './bridge.js';
 import './cloud.js';
 
