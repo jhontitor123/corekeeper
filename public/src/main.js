@@ -7,7 +7,7 @@ import { installInput } from './input.js?v=qa-polish-1';
 import { getUiRefs, installUi } from './ui.js?v=qa-polish-1';
 import { installTownBuildings } from './townBuildings.js?v=crown-buffs-1';
 import { installTownChat } from './townChat.js?v=qa-polish-1';
-import { installRender } from './render.js?v=nav-polish-1';
+import { installRender } from './render.js?v=mine-art-1';
 import { installBridge } from './bridge.js?v=crown-buffs-1';
 import './cloud.js?v=qa-polish-1';
 
