@@ -1217,29 +1217,34 @@
             measurementId: "G-P08ENWE5WF"
         };
 
-        let db = null, rtdb = null, auth = null, currentUser = null;
-        let appId = typeof __app_id !== 'undefined' ? __app_id : 'core-keeper-save';
+        let db = null, rtdb = null, auth = null, currentUser = null, authPromise = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'core-keeper-save';
         let autoSaveInterval = null, isSaving = false, townListenerAttached = false, lastRtdbSync = 0;
 
         async function initFirebase() {
-            try {
-                const app = initializeApp(firebaseConfig);
-                db = getFirestore(app); rtdb = getDatabase(app); auth = getAuth(app);
-                const cred = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
-                    ? await signInWithCustomToken(auth, __initial_auth_token) : await signInAnonymously(auth);
-                currentUser = cred.user;
-                window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Ready');
-                return !!currentUser;
-            } catch (err) {
-                console.warn('Firebase init failed:', err);
-                window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Error');
-                window.__GAME_BRIDGE__?.showToast('Cloud auth failed! Check Firebase Console.');
-                return false;
-            }
+            if (authPromise) return authPromise;
+            authPromise = (async () => {
+                try {
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app); rtdb = getDatabase(app); auth = getAuth(app);
+                    const cred = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
+                        ? await signInWithCustomToken(auth, __initial_auth_token) : await signInAnonymously(auth);
+                    currentUser = cred.user;
+                    window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Ready');
+                    return true;
+                } catch (err) {
+                    console.warn('Firebase init failed:', err);
+                    window.__GAME_BRIDGE__?.setSaveStatus('Cloud: Error');
+                    window.__GAME_BRIDGE__?.showToast('Cloud auth failed! Check Firebase Console.');
+                    return false;
+                }
+            })();
+            return authPromise;
         }
 
-        window.initTownMultiplayer = function () {
-            if (!rtdb || !currentUser || townListenerAttached) return;
+        window.initTownMultiplayer = async function () {
+            const ok = await initFirebase();
+            if (!ok || !rtdb || !currentUser || townListenerAttached) return;
             townListenerAttached = true;
             const townRef = ref(rtdb, 'town'), myRef = ref(rtdb, `town/${currentUser.uid}`);
             onDisconnect(myRef).remove();
@@ -1250,8 +1255,13 @@
 
         window.syncMyTownPos = function (x, y, name, force = false) {
             if (!rtdb || !currentUser) return;
-            const now = Date.now(); if (!force && now - lastRtdbSync < 120) return; lastRtdbSync = now;
-            set(ref(rtdb, `town/${currentUser.uid}`), { x: Math.round(x), y: Math.round(y), name: String(name || 'Player').slice(0, 16), t: now }).catch(() => {});
+            const now = Date.now();
+            if (!force && now - lastRtdbSync < 120) return;
+            lastRtdbSync = now;
+            set(ref(rtdb, `town/${currentUser.uid}`), {
+                x: Math.round(x), y: Math.round(y),
+                name: String(name || 'Player').slice(0, 16), t: now
+            }).catch(() => {});
         };
 
         window.leaveTownPresence = function () {
@@ -1275,7 +1285,8 @@
                 await setDoc(refDoc, payload);
                 bridge.setSaveStatus(`Auto-saved ${new Date(payload.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
             } catch (err) {
-                console.error('Cloud save error:', err); bridge.setSaveStatus('Save failed');
+                console.error('Cloud save error:', err);
+                bridge.setSaveStatus('Save failed');
             } finally { isSaving = false; }
         };
 
@@ -1291,7 +1302,10 @@
                     if (isStartup) bridge.showToast('Cloud save loaded!');
                     return true;
                 }
-            } catch (err) { console.error('Cloud load error:', err); bridge.setSaveStatus('Load failed'); }
+            } catch (err) {
+                console.error('Cloud load error:', err);
+                bridge.setSaveStatus('Load failed');
+            }
             return false;
         };
 
@@ -1301,7 +1315,7 @@
             const p = window.__GAME_BRIDGE__?.getPlayerState();
             if (p && p.scene === 'town') window.initTownMultiplayer();
             if (autoSaveInterval) clearInterval(autoSaveInterval);
-            autoSaveInterval = setInterval(() => window.saveGameToCloud(true), 8000);
+            autoSaveInterval = setInterval(() => window.saveGameToCloud(true), 15000);
         };
     </script>
 </body>
