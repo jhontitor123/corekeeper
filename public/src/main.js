@@ -2,13 +2,13 @@ import * as config from './config.js?v=town-buildings-2';
 import { createState } from './state.js?v=crown-buffs-1';
 import { SFX } from './audio.js';
 import { installWorld } from './world.js';
-import { installActions } from './actions.js?v=crown-buffs-1';
+import { installActions } from './actions.js?v=respawn-fix-1';
 import { installInput } from './input.js?v=qa-polish-1';
 import { getUiRefs, installUi } from './ui.js?v=qa-polish-1';
 import { installTownBuildings } from './townBuildings.js?v=crown-buffs-1';
 import { installTownChat } from './townChat.js?v=qa-polish-1';
 import { installRender } from './render.js?v=mine-art-1';
-import { installBridge } from './bridge.js?v=crown-buffs-1';
+import { installBridge } from './bridge.js?v=respawn-fix-1';
 import './cloud.js?v=qa-polish-1';
 
 const canvas = document.getElementById('gameCanvas');

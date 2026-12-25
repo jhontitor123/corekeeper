@@ -77,8 +77,16 @@ export function installBridge(runtime) {
                 }
                 if (data.inventory) { runtime.inventory.dirt = data.inventory.dirt || 0; runtime.inventory.stone = data.inventory.stone || 0; runtime.inventory.ore = data.inventory.ore || 0; runtime.inventory.gel = data.inventory.gel || 0; runtime.inventory.torches = data.inventory.torches ?? 4; runtime.inventory.crowns = data.inventory.crowns || 0; }
                 runtime.buffs = deserializeBuffs(data.buffs, Date.now());
+                const finiteOr = (val, fallback) => {
+                    if (val === null || val === undefined || val === '') return fallback;
+                    const n = Number(val);
+                    return Number.isFinite(n) ? n : fallback;
+                };
                 if (data.player) {
-                    const sx = data.player.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE, sy = data.player.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE;
+                    const fallbackX = (runtime.MAP_W / 2 + 0.5) * runtime.TILE_SIZE;
+                    const fallbackY = (runtime.MAP_H / 2 + 2.5) * runtime.TILE_SIZE;
+                    const sx = finiteOr(data.player.x, fallbackX);
+                    const sy = finiteOr(data.player.y, fallbackY);
                     runtime.mpState.mineBackupPos = { x: sx, y: sy };
                     if (runtime.mpState.scene === 'mine') { runtime.player.x = sx; runtime.player.y = sy; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y; }
                     const baseMax = (Number.isFinite(data.player.maxHp) && data.player.maxHp > 0) ? Math.round(data.player.maxHp) : 100;
@@ -94,11 +102,17 @@ export function installBridge(runtime) {
                 runtime.torches = Array.isArray(data.torches) ? data.torches : [];
                 if (data.arenaCenter) runtime.arenaCenter = { ...data.arenaCenter };
                 runtime.particles = []; runtime.shockwaves = []; runtime.floatingDrops = []; runtime.slimes = [];
+                const arenaFallbackX = (runtime.arenaCenter.x + 0.5) * runtime.TILE_SIZE;
+                const arenaFallbackY = (runtime.arenaCenter.y + 0.5) * runtime.TILE_SIZE;
+                const bossX = finiteOr(data.boss?.x, arenaFallbackX);
+                const bossY = finiteOr(data.boss?.y, arenaFallbackY);
                 runtime.boss = (data.boss && data.boss.alive) ? {
-                    x: data.boss.x ?? (runtime.arenaCenter.x + 0.5) * runtime.TILE_SIZE, y: data.boss.y ?? (runtime.arenaCenter.y + 0.5) * runtime.TILE_SIZE,
-                    hp: data.boss.hp ?? 500, maxHp: data.boss.maxHp ?? 500, nextSpawnHpPct: data.boss.nextSpawnHpPct ?? 90, radius: 28,
-                    state: 'hop', stateTimer: 2.2, targetX: data.boss.x ?? (runtime.arenaCenter.x + 0.5) * runtime.TILE_SIZE, targetY: data.boss.y ?? (runtime.arenaCenter.y + 0.5) * runtime.TILE_SIZE,
-                    startX: data.boss.x ?? (runtime.arenaCenter.x + 0.5) * runtime.TILE_SIZE, startY: data.boss.y ?? (runtime.arenaCenter.y + 0.5) * runtime.TILE_SIZE,
+                    x: bossX, y: bossY,
+                    hp: finiteOr(data.boss.hp, 500),
+                    maxHp: finiteOr(data.boss.maxHp, 500) > 0 ? finiteOr(data.boss.maxHp, 500) : 500,
+                    nextSpawnHpPct: finiteOr(data.boss.nextSpawnHpPct, 90), radius: 28,
+                    state: 'hop', stateTimer: 2.2, targetX: bossX, targetY: bossY,
+                    startX: bossX, startY: bossY,
                     jumpProgress: 0, jumpHeight: 0, bouncePhase: 0, flashTimer: 0, knockVx: 0, knockVy: 0
                 } : null;
                 runtime.updateHUD(); return true;

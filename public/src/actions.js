@@ -170,9 +170,12 @@ export function installActions(runtime) {
     runtime.respawnPlayer = function() {
 
         const cx = Math.floor(runtime.MAP_W / 2), cy = Math.floor(runtime.MAP_H / 2);
-        runtime.player.x = (cx + 0.5) * runtime.TILE_SIZE; runtime.player.y = (cy + 2.5) * runtime.TILE_SIZE;
+        const rx = (cx + 0.5) * runtime.TILE_SIZE, ry = (cy + 2.5) * runtime.TILE_SIZE;
+        runtime.player.x = rx; runtime.player.y = ry;
+        runtime.mpState.mineBackupPos = { x: rx, y: ry };
+        runtime.camera.x = rx; runtime.camera.y = ry;
         runtime.player.hp = runtime.player.maxHp; runtime.player.iFrames = 1.5; runtime.player.knockVx = 0; runtime.player.knockVy = 0;
-        runtime.spawnParticles(runtime.player.x, runtime.player.y, '#22d3ee', 16); runtime.showToast('Respawned at the Core!'); runtime.updateHUD();
+        runtime.spawnParticles(rx, ry, '#22d3ee', 16); runtime.showToast('Respawned at the Core!'); runtime.updateHUD();
 
     };
 
