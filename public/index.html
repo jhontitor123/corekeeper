@@ -84,6 +84,7 @@
         #main-menu:not(.hidden) ~ #hud-actions,
         #main-menu:not(.hidden) ~ #craft-panel,
         #main-menu:not(.hidden) ~ .md\:flex.fixed.bottom-3,
+        #main-menu:not(.hidden) ~ #mobile-actions,
         #main-menu:not(.hidden) ~ #joystick-zone,
         #main-menu:not(.hidden) ~ #recall-hud { visibility: hidden; }
         #main-menu h1 {
@@ -499,7 +500,7 @@
     </div>
 
     <!-- Mobile Action Buttons (Bottom-Right) -->
-    <div class="fixed bottom-6 right-5 z-20 flex items-end gap-3 md:hidden">
+    <div id="mobile-actions" class="fixed bottom-6 right-5 z-20 flex items-end gap-3 md:hidden">
         <button id="btn-torch" type="button" class="touch-btn w-14 h-14 rounded-full flex flex-col items-center justify-center text-[10px] font-bold text-orange-300 border-orange-500/60">
             <span class="text-lg leading-none">🔥</span>
             <span>TORCH</span>
