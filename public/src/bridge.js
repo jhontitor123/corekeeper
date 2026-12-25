@@ -1,8 +1,10 @@
 export function installBridge(runtime) {
     window.__GAME_BRIDGE__ = {
-        getSavePayload() {
+        getSavePayload(meta = {}) {
+            const savedAt = Number.isFinite(meta?.savedAt) ? Math.round(meta.savedAt) : Date.now();
+            const uid = (typeof meta?.uid === 'string' && meta.uid) ? meta.uid : (runtime.mpState.uid || null);
             return {
-                version: 1, savedAt: Date.now(), inventory: { ...runtime.inventory },
+                version: 2, savedAt, uid, inventory: { ...runtime.inventory },
                 player: {
                     x: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.x : (runtime.mpState.mineBackupPos?.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE)),
                     y: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.y : (runtime.mpState.mineBackupPos?.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE)),
@@ -57,13 +59,31 @@ export function installBridge(runtime) {
         },
         setSaveStatus(text) { if (runtime.saveStatusEl) runtime.saveStatusEl.textContent = text; },
         updateTownOthers(data, myUid) {
-            let count = 0; const safeData = data || {};
+            const now = Date.now();
+            const staleAfterMs = 20000;
+            let count = 0;
+            const safeData = data || {};
+            const activeIds = new Set();
             Object.keys(safeData).forEach(uid => {
-                count++; if (uid === myUid) return; const p = safeData[uid];
-                if (!runtime.mpState.others[uid]) runtime.mpState.others[uid] = { x: p.x, y: p.y, tx: p.x, ty: p.y, name: p.name || 'Player' };
-                else { runtime.mpState.others[uid].tx = p.x; runtime.mpState.others[uid].ty = p.y; runtime.mpState.others[uid].name = p.name || 'Player'; }
+                const p = safeData[uid];
+                if (!p || typeof p.t !== 'number' || !Number.isFinite(p.t) || (now - p.t) > staleAfterMs) return;
+                count++;
+                activeIds.add(uid);
+                if (uid === myUid) return;
+                const safeX = Number.isFinite(Number(p.x)) ? Math.round(Number(p.x)) : 0;
+                const safeY = Number.isFinite(Number(p.y)) ? Math.round(Number(p.y)) : 0;
+                const safeName = String(p.name || 'Player').trim().slice(0, 16) || 'Player';
+                if (!runtime.mpState.others[uid]) runtime.mpState.others[uid] = { x: safeX, y: safeY, tx: safeX, ty: safeY, name: safeName, t: p.t };
+                else {
+                    runtime.mpState.others[uid].tx = safeX;
+                    runtime.mpState.others[uid].ty = safeY;
+                    runtime.mpState.others[uid].name = safeName;
+                    runtime.mpState.others[uid].t = p.t;
+                }
             });
-            Object.keys(runtime.mpState.others).forEach(uid => { if (!safeData[uid]) delete runtime.mpState.others[uid]; });
+            Object.keys(runtime.mpState.others).forEach(uid => {
+                if (!activeIds.has(uid)) delete runtime.mpState.others[uid];
+            });
             runtime.mpState.townOnlineCount = Math.max(1, count);
             if (runtime.mpState.scene === 'town') runtime.hudSceneBadge.textContent = `TOWN (Online: ${runtime.mpState.townOnlineCount})`;
         },
