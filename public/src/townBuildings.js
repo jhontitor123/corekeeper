@@ -187,6 +187,84 @@ export function installTownBuildings(runtime) {
     };
 
     let lastBuffUiSec = '';
+    let furnaceDomRefs = null;
+    let innDomRefs = null;
+    let guildDomRefs = null;
+
+    function clearPanelDomRefs() {
+        furnaceDomRefs = null;
+        innDomRefs = null;
+        guildDomRefs = null;
+    }
+
+    runtime.refreshFurnaceTimers = function(nowMs = Date.now()) {
+        if (runtime.townUI.activeBuildingId !== 'furnace' || !furnaceDomRefs) return false;
+        const summary = getSmeltQueueSummary(runtime, nowMs);
+        const barLine = `Bars: ${runtime.inventory.copperBar || 0} Cu · ${runtime.inventory.slimeAlloy || 0} Alloy · ${runtime.inventory.goldBar || 0} Au · ${runtime.inventory.crystalBar || 0} Cry`;
+        furnaceDomRefs.infoEl.textContent = `${barLine} · Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+
+        const hasReady = summary.totalReady > 0;
+        const readyText = hasReady
+            ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
+            : 'No completed bars ready yet.';
+        furnaceDomRefs.claimTitle.textContent = `Claim Ready Bars (${summary.totalReady})`;
+        furnaceDomRefs.claimSub.textContent = readyText;
+        furnaceDomRefs.claimBadge.textContent = hasReady ? 'CLAIM' : 'WAIT';
+        furnaceDomRefs.claimBadge.className = (hasReady ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap';
+        furnaceDomRefs.claimBtn.disabled = !hasReady;
+        furnaceDomRefs.claimBtn.classList.toggle('opacity-60', !hasReady);
+        furnaceDomRefs.claimBtn.classList.toggle('cursor-not-allowed', !hasReady);
+
+        for (const j of summary.jobs) {
+            const ref = furnaceDomRefs.jobRows.get(j.id);
+            if (!ref) continue;
+            ref.label.textContent = `${j.label} ×${j.remainingInJob} (${j.readyQty} ready, ${j.pendingQty} smelting)`;
+            ref.status.className = j.pendingQty === 0 ? 'font-bold text-emerald-300' : 'town-muted';
+            ref.status.textContent = j.pendingQty === 0 ? 'READY' : `${Math.ceil(j.remainingMs / 1000)}s left`;
+        }
+        return true;
+    };
+
+    runtime.refreshInnTimer = function() {
+        if (runtime.townUI.activeBuildingId !== 'inn' || !innDomRefs) return false;
+        const cd = runtime.townUI.innCooldown || 0;
+        const onCd = cd > 0;
+        const isFull = runtime.player.hp >= runtime.player.maxHp;
+        innDomRefs.line2.textContent = onCd
+            ? `Hearth warming up: ${Math.ceil(cd)}s remaining`
+            : 'Rest to restore HP to full (free, 10s cooldown).';
+        innDomRefs.restBadge.textContent = onCd ? `${Math.ceil(cd)}s` : (isFull ? 'FULL' : 'REST');
+        innDomRefs.restBadge.className = ((onCd || isFull) ? 'town-badge-locked' : 'town-badge-ready') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap';
+        const dis = onCd || isFull;
+        innDomRefs.restBtn.disabled = dis;
+        innDomRefs.restBtn.classList.toggle('opacity-60', dis);
+        innDomRefs.restBtn.classList.toggle('cursor-not-allowed', dis);
+        return true;
+    };
+
+    runtime.refreshGuildBuffTimers = function(nowMs = Date.now()) {
+        if (runtime.townUI.activeBuildingId !== 'guild' || !guildDomRefs) return false;
+        for (const def of Object.values(BUFF_DEFS)) {
+            const badge = guildDomRefs.buffBadges.get(def.id);
+            if (!badge) continue;
+            const rem = runtime.buffs?.[def.id]?.remainingSec || 0;
+            const active = rem > 0;
+            const canAfford = hasResources(runtime.inventory, def.cost);
+            badge.textContent = active ? formatTimer(rem) : (canAfford ? 'ACTIVATE' : 'NEED');
+            badge.className = (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap';
+        }
+        for (const def of Object.values(ACTIVE_BUFF_DEFS)) {
+            const badge = guildDomRefs.activeBuffBadges.get(def.id);
+            if (!badge) continue;
+            const active = isActiveBuffValid(runtime, def.id, nowMs);
+            const remSec = active ? Math.max(0, (runtime.activeBuffs[def.id].expiresAt - nowMs) / 1000) : 0;
+            const canAfford = hasResources(runtime.inventory, def.cost);
+            badge.textContent = active ? formatTimer(remSec) : (canAfford ? 'ACTIVATE' : 'NEED');
+            badge.className = (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap';
+        }
+        return true;
+    };
+
     runtime.updateBuffs = function(dt) {
         if (!runtime.buffs || typeof runtime.buffs !== 'object') return;
         let expiredAny = false;
@@ -212,7 +290,6 @@ export function installTownBuildings(runtime) {
         if (expiredAny) {
             runtime.syncBuffEffects();
             runtime.updateHUD?.();
-            if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
         }
         if (activeSig !== lastBuffUiSec || expiredAny) {
             lastBuffUiSec = activeSig;
@@ -221,7 +298,9 @@ export function installTownBuildings(runtime) {
                 runtime.hudHpBar.style.width = `${Math.max(0, Math.min(100, (runtime.player.hp / runtime.player.maxHp) * 100))}%`;
                 runtime.hudHpText.textContent = Math.ceil(runtime.player.hp);
             }
-            if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+            if (runtime.townUI.activeBuildingId === 'guild') {
+                if (!runtime.refreshGuildBuffTimers(Date.now())) runtime.renderBuildingPanel();
+            }
         }
     };
 
@@ -318,6 +397,7 @@ export function installTownBuildings(runtime) {
 
     runtime.closeBuildingPanel = function() {
         runtime.townUI.activeBuildingId = null;
+        clearPanelDomRefs();
         if (panelEl) panelEl.classList.add('hidden');
         runtime.refreshTownPrompt();
     };
@@ -378,7 +458,13 @@ export function installTownBuildings(runtime) {
         right.className = badgeClass;
         right.textContent = badge;
         btn.append(left, right);
-        if (!disabled) btn.addEventListener('click', onClick);
+        if (typeof onClick === 'function') {
+            btn.disabled = Boolean(disabled);
+            btn.addEventListener('click', (e) => {
+                if (btn.disabled) return;
+                onClick(e);
+            });
+        }
         return btn;
     }
 
@@ -387,6 +473,7 @@ export function installTownBuildings(runtime) {
         const b = TOWN_BUILDINGS.find(item => item.id === id);
         if (!b || !panelBody || !panelTitle || !panelSubtitle || !panelIcon) return;
 
+        clearPanelDomRefs();
         panelIcon.textContent = b.icon;
         panelTitle.textContent = b.name;
         panelSubtitle.textContent = b.subtitle;
@@ -403,12 +490,12 @@ export function installTownBuildings(runtime) {
             info.textContent = `${barLine} · Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
             panelBody.appendChild(info);
 
-            // Claim ready bars button
+            // Claim ready bars button (kept as a stable DOM node; timers update text in place)
             const hasReady = summary.totalReady > 0;
             const readyText = hasReady
                 ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
                 : 'No completed bars ready yet.';
-            panelBody.appendChild(createActionRow({
+            const claimBtn = createActionRow({
                 title: `Claim Ready Bars (${summary.totalReady})`,
                 sub: readyText,
                 badge: hasReady ? 'CLAIM' : 'WAIT',
@@ -431,7 +518,13 @@ export function installTownBuildings(runtime) {
                     runtime.updateHUD();
                     if (runtime.townUI.activeBuildingId === 'furnace') runtime.renderBuildingPanel();
                 }
-            }));
+            });
+            panelBody.appendChild(claimBtn);
+
+            const claimTitle = claimBtn.firstChild?.firstChild;
+            const claimSub = claimBtn.firstChild?.lastChild;
+            const claimBadge = claimBtn.lastChild;
+            const jobRows = new Map();
 
             // Active/queued timestamp countdown rows (computed from Date.now(), never tick counters)
             if (summary.jobs.length > 0) {
@@ -452,8 +545,10 @@ export function installTownBuildings(runtime) {
                     r.textContent = statusLabel;
                     row.append(l, r);
                     panelBody.appendChild(row);
+                    jobRows.set(j.id, { label: l, status: r });
                 }
             }
+            furnaceDomRefs = { infoEl: info, claimBtn, claimTitle, claimSub, claimBadge, jobRows };
 
             // Smelt recipe buttons
             const rHeader = document.createElement('div');
@@ -640,7 +735,7 @@ export function installTownBuildings(runtime) {
 
             const isFull = runtime.player.hp >= runtime.player.maxHp;
             const onCd = runtime.townUI.innCooldown > 0;
-            panelBody.appendChild(createActionRow({
+            const restBtn = createActionRow({
                 title: 'Rest by the Hearth',
                 sub: isFull ? 'You are already at full HP.' : 'Restore HP to 100% instantly.',
                 badge: onCd ? `${Math.ceil(runtime.townUI.innCooldown)}s` : (isFull ? 'FULL' : 'REST'),
@@ -649,7 +744,9 @@ export function installTownBuildings(runtime) {
                     : 'town-badge-ready text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: onCd || isFull,
                 onClick: () => runtime.restAtInn()
-            }));
+            });
+            panelBody.appendChild(restBtn);
+            innDomRefs = { line2, restBtn, restBadge: restBtn.lastChild };
         } else if (id === 'shop') {
             const invNote = document.createElement('div');
             invNote.className = 'town-info-box rounded-lg p-2 text-[10px]';
@@ -740,28 +837,32 @@ export function installTownBuildings(runtime) {
             buffHeader.textContent = `Crown Buffs (👑 ${runtime.inventory.crowns} · Gel ${runtime.inventory.gel})`;
             panelBody.appendChild(buffHeader);
 
+            const buffBadges = new Map();
             Object.values(BUFF_DEFS).forEach(def => {
                 const rem = runtime.buffs?.[def.id]?.remainingSec || 0;
                 const active = rem > 0;
                 const canAfford = hasResources(runtime.inventory, def.cost);
                 const badge = active ? formatTimer(rem) : (canAfford ? 'ACTIVATE' : 'NEED');
-                panelBody.appendChild(createActionRow({
+                const row = createActionRow({
                     title: `${def.icon} ${def.label}`,
                     sub: `${def.stats} | ${def.costText}`,
                     badge,
                     badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
                     onClick: () => runtime.activateBuff(def.id)
-                }));
+                });
+                panelBody.appendChild(row);
+                buffBadges.set(def.id, row.lastChild);
             });
 
+            const activeBuffBadges = new Map();
             Object.values(ACTIVE_BUFF_DEFS).forEach(def => {
                 const nowMs = Date.now();
                 const active = isActiveBuffValid(runtime, def.id, nowMs);
                 const remSec = active ? Math.max(0, (runtime.activeBuffs[def.id].expiresAt - nowMs) / 1000) : 0;
                 const canAfford = hasResources(runtime.inventory, def.cost);
                 const badge = active ? formatTimer(remSec) : (canAfford ? 'ACTIVATE' : 'NEED');
-                panelBody.appendChild(createActionRow({
+                const row = createActionRow({
                     title: `${def.icon} ${def.label}`,
                     sub: `${def.stats} | ${def.costText}`,
                     badge,
@@ -777,8 +878,11 @@ export function installTownBuildings(runtime) {
                         runtime.updateHUD();
                         if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
                     }
-                }));
+                });
+                panelBody.appendChild(row);
+                activeBuffBadges.set(def.id, row.lastChild);
             });
+            guildDomRefs = { buffBadges, activeBuffBadges };
 
             // Repeatable Royal Offerings (late-game boss-drop sink)
             const offerHeader = document.createElement('div');
@@ -845,14 +949,15 @@ export function installTownBuildings(runtime) {
             const prevSec = Math.ceil(runtime.townUI.innCooldown);
             runtime.townUI.innCooldown = Math.max(0, runtime.townUI.innCooldown - dt);
             if (runtime.townUI.activeBuildingId === 'inn' && Math.ceil(runtime.townUI.innCooldown) !== prevSec) {
-                runtime.renderBuildingPanel();
+                if (!runtime.refreshInnTimer()) runtime.renderBuildingPanel();
             }
         }
         if (runtime.townUI.activeBuildingId === 'furnace') {
-            const nowSec = Math.floor(Date.now() / 1000);
+            const nowMs = Date.now();
+            const nowSec = Math.floor(nowMs / 1000);
             if (nowSec !== lastFurnaceUiSec) {
                 lastFurnaceUiSec = nowSec;
-                runtime.renderBuildingPanel();
+                if (!runtime.refreshFurnaceTimers(nowMs)) runtime.renderBuildingPanel();
             }
         }
 

@@ -57,12 +57,12 @@ export function installInput(runtime) {
         else { runtime.mouse.screenX = runtime.mouse.rawScreenX; runtime.mouse.screenY = runtime.mouse.rawScreenY; }
     };
     runtime.canvas.addEventListener('mousemove', e => setPointerFromClient(e.clientX, e.clientY));
-    runtime.canvas.addEventListener('mousedown', e => { if (runtime.mpState.scene === 'menu') return; if (e.button === 0) runtime.mouse.leftDown = true; if (e.button === 2 && runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(true); });
+    runtime.canvas.addEventListener('mousedown', e => { if (runtime.mpState.scene !== 'mine') return; if (e.button === 0) runtime.mouse.leftDown = true; if (e.button === 2) runtime.placeTorchAtPlayerOrCursor(true); });
     window.addEventListener('mouseup', e => { if (e.button === 0) runtime.mouse.leftDown = false; });
     runtime.canvas.addEventListener('contextmenu', e => e.preventDefault());
 
     runtime.canvas.addEventListener('touchstart', e => {
-        if (runtime.mpState.scene === 'menu') return;
+        if (runtime.mpState.scene !== 'mine') return;
         if (e.touches.length > 0) { const t = e.touches[0]; setPointerFromClient(t.clientX, t.clientY); runtime.touchMine.canvasActive = true; }
     }, { passive: false });
     runtime.canvas.addEventListener('touchmove', e => {
