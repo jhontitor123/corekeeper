@@ -1,7 +1,8 @@
 import { normalizePickaxeDurability, normalizePickaxeTemper } from './mining/durability.js';
 import { normalizeTrinkets, normalizeActiveBuffs } from './combat/trinkets.js';
 import { normalizeDailyBounty } from './sync/dailyBounty.js';
-import { BOSS_CONFIG, TRINKET_SLOT_COUNT } from './config/mechanics.js';
+import { normalizeSmelterState } from './crafting/smelter.js';
+import { BOSS_CONFIG, BAR_KEYS, TRINKET_SLOT_COUNT } from './config/mechanics.js';
 
 export function installBridge(runtime) {
     const ALLOWED_STATUS = { ready: 'Ready', mining: 'Mining', afk: 'AFK' };
@@ -68,6 +69,7 @@ export function installBridge(runtime) {
                 ownedTrinkets: normTrinkets.ownedTrinkets,
                 equippedTrinkets: normTrinkets.equippedTrinkets,
                 dailyBounty: normalizeDailyBounty(runtime.dailyBounty, savedAt),
+                smelterState: normalizeSmelterState(runtime.smelterState, savedAt),
                 torches: runtime.torches.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), phase: Number(t.phase.toFixed(2)) })),
                 arenaCenter: { ...runtime.arenaCenter }, mapW: runtime.MAP_W, mapH: runtime.MAP_H,
                 mapData: runtime.map.map(r => r.join('')).join(''),
@@ -100,6 +102,9 @@ export function installBridge(runtime) {
                     runtime.inventory.gel = safeInvInt(data.inventory.gel, 0);
                     runtime.inventory.torches = safeInvInt(data.inventory.torches, 4);
                     runtime.inventory.crowns = safeInvInt(data.inventory.crowns, 0);
+                    for (const bk of BAR_KEYS) {
+                        runtime.inventory[bk] = safeInvInt(data.inventory[bk], 0);
+                    }
                 }
                 const nowMs = Date.now();
                 runtime.buffs = deserializeBuffs(data.buffs, nowMs);
@@ -110,6 +115,7 @@ export function installBridge(runtime) {
                 runtime.ownedTrinkets = trinkets.ownedTrinkets;
                 runtime.equippedTrinkets = trinkets.equippedTrinkets;
                 runtime.dailyBounty = normalizeDailyBounty(data.dailyBounty, nowMs);
+                runtime.smelterState = normalizeSmelterState(data.smelterState, nowMs);
                 const finiteOr = (val, fallback) => {
                     if (val === null || val === undefined || val === '') return fallback;
                     const n = Number(val);

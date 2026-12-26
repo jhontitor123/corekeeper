@@ -10,6 +10,52 @@ export const TRINKET_SLOT_COUNT = 2;
 export const MAX_TEMPER_LEVEL = 2;
 export const MAX_EFFECTIVE_MINING_SPEED_FACTOR = 16.0;
 
+// Smelted bar inventory keys & timestamp-based Furnace queue limits.
+export const BAR_KEYS = ['copperBar', 'slimeAlloy', 'goldBar', 'crystalBar'];
+export const SMELT_MAX_JOBS = 6;
+export const SMELT_MAX_TOTAL_BARS = 24;
+
+export const SMELT_RECIPES = {
+    copper: {
+        id: 'copper',
+        label: 'Copper Bar',
+        outputKey: 'copperBar',
+        outputPerUnit: 1,
+        durationMs: 5000,
+        cost: { ore: 2 },
+        costText: '2 Ore'
+    },
+    slime_alloy: {
+        id: 'slime_alloy',
+        label: 'Slime Alloy',
+        outputKey: 'slimeAlloy',
+        outputPerUnit: 1,
+        durationMs: 10000,
+        cost: { stone: 2, gel: 2 },
+        costText: '2 Stone, 2 Gel'
+    },
+    gold: {
+        id: 'gold',
+        label: 'Gold Bar',
+        outputKey: 'goldBar',
+        outputPerUnit: 1,
+        durationMs: 18000,
+        cost: { ore: 3, stone: 1 },
+        costText: '3 Ore, 1 Stone'
+    },
+    crystal: {
+        id: 'crystal',
+        label: 'Crystal Bar',
+        outputKey: 'crystalBar',
+        outputPerUnit: 1,
+        durationMs: 18000,
+        cost: { ore: 3, gel: 2 },
+        costText: '3 Ore, 2 Gel'
+    }
+};
+
+export const SMELT_RECIPE_IDS = Object.keys(SMELT_RECIPES);
+
 export const PICKAXE_SPECS = {
     wood: {
         id: 'wood', name: 'Wood Pickaxe', tier: 0, speedMult: 1.0, damage: 12,
@@ -21,15 +67,15 @@ export const PICKAXE_SPECS = {
     },
     copper: {
         id: 'copper', name: 'Copper Pickaxe', tier: 2, speedMult: 3.5, damage: 34,
-        maxDurability: 100, repairCost: { ore: 2, stone: 1 }
+        maxDurability: 100, repairCost: { copperBar: 1, stone: 1 }
     },
     gold: {
         id: 'gold', name: 'Golden Pickaxe', tier: 3, speedMult: 5.0, damage: 48,
-        maxDurability: 140, repairCost: { ore: 3, stone: 2 }
+        maxDurability: 140, repairCost: { goldBar: 1, stone: 2 }
     },
     crystal: {
         id: 'crystal', name: 'Crystal Pickaxe', tier: 4, speedMult: 7.0, damage: 68,
-        maxDurability: 200, repairCost: { ore: 4, gel: 2 }
+        maxDurability: 200, repairCost: { crystalBar: 1, gel: 2 }
     }
 };
 
@@ -37,26 +83,26 @@ export const PICKAXE_ORDER = ['wood', 'stone', 'copper', 'gold', 'crystal'];
 
 // Temper bonuses per tier (+0, +1, +2). NEVER bypasses +1 tier cap or Crystal Ore requiring Golden Pickaxe.
 export const PICKAXE_TEMPER_LEVELS = [
-    { level: 0, label: '+0', speedBonus: 0,    maxDurabilityBonus: 0,  cost: null,                    costText: '' },
-    { level: 1, label: '+1', speedBonus: 0.12, maxDurabilityBonus: 15, cost: { ore: 2, gel: 1 },      costText: '2 Ore, 1 Gel' },
-    { level: 2, label: '+2', speedBonus: 0.25, maxDurabilityBonus: 35, cost: { ore: 4, gel: 2 },      costText: '4 Ore, 2 Gel' }
+    { level: 0, label: '+0', speedBonus: 0,    maxDurabilityBonus: 0,  cost: null,                           costText: '' },
+    { level: 1, label: '+1', speedBonus: 0.12, maxDurabilityBonus: 15, cost: { copperBar: 1, gel: 1 },       costText: '1 Copper Bar, 1 Gel' },
+    { level: 2, label: '+2', speedBonus: 0.25, maxDurabilityBonus: 35, cost: { slimeAlloy: 1, ore: 2 },      costText: '1 Slime Alloy, 2 Ore' }
 ];
 
 // Ascend recipes: consume previous tier pickaxe + target mats, carry over durability * carryRatio clamped to [0, newMax].
 // Temper deterministically resets to 0 on the newly ascended tier.
 export const PICKAXE_ASCEND_RECIPES = {
-    stone:   { fromTier: 'wood',   toTier: 'stone',   label: 'Ascend to Stone Pickaxe',   cost: { stone: 5 },          costText: '5 Stone',        carryRatio: 0.75, resetsTemper: true },
-    copper:  { fromTier: 'stone',  toTier: 'copper',  label: 'Ascend to Copper Pickaxe',  cost: { ore: 4, stone: 4 },  costText: '4 Ore, 4 Stone', carryRatio: 0.75, resetsTemper: true },
-    gold:    { fromTier: 'copper', toTier: 'gold',    label: 'Ascend to Golden Pickaxe',  cost: { ore: 6, stone: 6 },  costText: '6 Ore, 6 Stone', carryRatio: 0.75, resetsTemper: true },
-    crystal: { fromTier: 'gold',   toTier: 'crystal', label: 'Ascend to Crystal Pickaxe', cost: { ore: 10, gel: 4 },   costText: '10 Ore, 4 Gel',  carryRatio: 0.75, resetsTemper: true }
+    stone:   { fromTier: 'wood',   toTier: 'stone',   label: 'Ascend to Stone Pickaxe',   cost: { stone: 5 },                    costText: '5 Stone',                    carryRatio: 0.75, resetsTemper: true },
+    copper:  { fromTier: 'stone',  toTier: 'copper',  label: 'Ascend to Copper Pickaxe',  cost: { copperBar: 2, stone: 4 },      costText: '2 Copper Bar, 4 Stone',      carryRatio: 0.75, resetsTemper: true },
+    gold:    { fromTier: 'copper', toTier: 'gold',    label: 'Ascend to Golden Pickaxe',  cost: { goldBar: 2, slimeAlloy: 1 },   costText: '2 Gold Bar, 1 Slime Alloy',  carryRatio: 0.75, resetsTemper: true },
+    crystal: { fromTier: 'gold',   toTier: 'crystal', label: 'Ascend to Crystal Pickaxe', cost: { crystalBar: 2, slimeAlloy: 2 },costText: '2 Crystal Bar, 2 Slime Alloy',carryRatio: 0.75, resetsTemper: true }
 };
 
 export const CRAFTING_RECIPES = {
     pickaxes: [
-        { tier: 'stone',   label: 'Stone Pickaxe',   stats: '2x Mine | 22 DMG',   cost: { stone: 5 },        costText: '5 Stone',         colorClass: 'text-stone-200' },
-        { tier: 'copper',  label: 'Copper Pickaxe',  stats: '3.5x Mine | 34 DMG', cost: { ore: 4, stone: 4 }, costText: '4 Ore, 4 Stone',  colorClass: 'text-amber-300' },
-        { tier: 'gold',    label: 'Golden Pickaxe',  stats: '5x Mine | 48 DMG',   cost: { ore: 6, stone: 6 }, costText: '6 Ore, 6 Stone',  colorClass: 'text-yellow-300' },
-        { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { ore: 10, gel: 4 },  costText: '10 Ore, 4 Gel',   colorClass: 'text-sky-300' }
+        { tier: 'stone',   label: 'Stone Pickaxe',   stats: '2x Mine | 22 DMG',   cost: { stone: 5 },                     costText: '5 Stone',                    colorClass: 'text-stone-200' },
+        { tier: 'copper',  label: 'Copper Pickaxe',  stats: '3.5x Mine | 34 DMG', cost: { copperBar: 2, stone: 4 },       costText: '2 Copper Bar, 4 Stone',      colorClass: 'text-amber-300' },
+        { tier: 'gold',    label: 'Golden Pickaxe',  stats: '5x Mine | 48 DMG',   cost: { goldBar: 2, slimeAlloy: 1 },    costText: '2 Gold Bar, 1 Slime Alloy',  colorClass: 'text-yellow-300' },
+        { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { crystalBar: 2, slimeAlloy: 2 }, costText: '2 Crystal Bar, 2 Slime Alloy', colorClass: 'text-sky-300' }
     ]
 };
 
@@ -155,16 +201,29 @@ export const RECALL_CONFIG = {
     cancelOnHit: true
 };
 
-// Reuses the exact Town Blacksmith station coordinates & interact radius from townBuildings.js.
+// Strictly non-overlapping Town Lobby stations in the upper-left Blacksmith area:
+// - FURNACE_STATION sits in front of the forge fire/oven (294, 154 in render.js), left of the anvil.
+// - BLACKSMITH_STATION sits at the anvil/steps right of the furnace.
+// Distance check: Math.hypot(274 - 356, 228 - 228) = 82 >= (36 + 38 = 74) -> 8px clear gap.
+export const FURNACE_STATION = {
+    id: 'furnace',
+    x: 274,
+    y: 228,
+    radius: 36,
+    message: 'Visit the Furnace in Town (left of the Blacksmith anvil) to smelt or claim bars.'
+};
+
 export const BLACKSMITH_STATION = {
     id: 'blacksmith',
-    x: 350,
+    x: 356,
     y: 228,
-    radius: 54,
+    radius: 38,
     message: 'Visit the Blacksmith in Town to craft, repair, or manage trinkets.'
 };
 
 export const STATION_REQUIREMENTS = {
+    startSmelt: 'furnace',
+    claimSmeltedBars: 'furnace',
     craftPickaxe: 'blacksmith',
     ascendPickaxe: 'blacksmith',
     temperPickaxe: 'blacksmith',
@@ -176,6 +235,16 @@ export const STATION_REQUIREMENTS = {
     craftTorch: 'field',
     craftHealGel: 'field'
 };
+
+export function isWithinFurnaceRange(x, y, station = FURNACE_STATION) {
+    if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;
+    return Math.hypot(Number(x) - station.x, Number(y) - station.y) <= station.radius;
+}
+
+export function canUseFurnace(stateOrRuntime, station = FURNACE_STATION) {
+    if (!stateOrRuntime || stateOrRuntime.mpState?.scene !== 'town') return false;
+    return isWithinFurnaceRange(stateOrRuntime.player?.x, stateOrRuntime.player?.y, station);
+}
 
 export function isWithinBlacksmithRange(x, y, station = BLACKSMITH_STATION) {
     if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;

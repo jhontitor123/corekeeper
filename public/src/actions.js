@@ -1,12 +1,15 @@
 import {
     canMineTileTier,
     DURABILITY_LOSS_PER_BREAK,
+    FURNACE_STATION,
     BLACKSMITH_STATION,
+    canUseFurnace,
     canUseBlacksmith
 } from './config/mechanics.js';
 import { consumePickaxeDurability, getEffectiveMiningSpeed } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
 import { ascendPickaxe, temperPickaxe } from './crafting/upgrade.js';
+import { startSmelt, claimSmeltedBars } from './crafting/smelter.js';
 import {
     calculateIncomingDamage,
     pruneExpiredActiveBuffs,
@@ -165,7 +168,27 @@ export function installActions(runtime) {
         return canMineTileTier(runtime.player.pickaxeTier, runtime.TILE_DATA[type]?.tier ?? 0);
     };
 
-    // Action-boundary Blacksmith-only station guards (prevents bypass via HUD menu, hotkeys, or direct calls)
+    // Action-boundary Furnace & Blacksmith station guards (prevents bypass via HUD menu, hotkeys, or direct calls)
+    runtime.canUseFurnace = function() {
+        return canUseFurnace(runtime);
+    };
+
+    runtime.tryStartSmelt = async function(recipeId, qty = 1, opts = {}) {
+        if (!canUseFurnace(runtime)) {
+            runtime.showToast?.(FURNACE_STATION.message);
+            return { ok: false, reason: 'furnace_required', message: FURNACE_STATION.message };
+        }
+        return startSmelt(runtime, recipeId, qty, opts);
+    };
+
+    runtime.tryClaimSmeltedBars = async function(opts = {}) {
+        if (!canUseFurnace(runtime)) {
+            runtime.showToast?.(FURNACE_STATION.message);
+            return { ok: false, reason: 'furnace_required', message: FURNACE_STATION.message };
+        }
+        return claimSmeltedBars(runtime, opts);
+    };
+
     runtime.canUseBlacksmith = function() {
         return canUseBlacksmith(runtime);
     };

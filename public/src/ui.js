@@ -1,6 +1,6 @@
 import { startTownRecall, cancelTownRecall } from './recall/recall.js';
 import { getPickaxeDurability } from './mining/durability.js';
-import { BLACKSMITH_STATION, canUseBlacksmith } from './config/mechanics.js';
+import { BLACKSMITH_STATION, CRAFTING_RECIPES, canUseBlacksmith } from './config/mechanics.js';
 
 export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
     let armed = false;
@@ -187,18 +187,21 @@ export function installUi(runtime) {
         const atSmith = canUseBlacksmith(runtime);
         const curTier = runtime.PICKAXES[runtime.player.pickaxeTier].tier;
         const pickEntries = [
-            [runtime.craftStonePickBtn, runtime.statusStonePick, runtime.PICKAXES.stone.tier],
-            [runtime.craftCopperPickBtn, runtime.statusCopperPick, runtime.PICKAXES.copper.tier],
-            [runtime.craftGoldPickBtn, runtime.statusGoldPick, runtime.PICKAXES.gold.tier],
-            [runtime.craftCrystalPickBtn, runtime.statusCrystalPick, runtime.PICKAXES.crystal.tier]
+            [runtime.craftStonePickBtn, runtime.statusStonePick, runtime.PICKAXES.stone.tier, 'stone'],
+            [runtime.craftCopperPickBtn, runtime.statusCopperPick, runtime.PICKAXES.copper.tier, 'copper'],
+            [runtime.craftGoldPickBtn, runtime.statusGoldPick, runtime.PICKAXES.gold.tier, 'gold'],
+            [runtime.craftCrystalPickBtn, runtime.statusCrystalPick, runtime.PICKAXES.crystal.tier, 'crystal']
         ];
-        for (const [btn, statusEl, reqTier] of pickEntries) {
+        for (const [btn, statusEl, reqTier, tierKey] of pickEntries) {
             const owned = curTier >= reqTier;
+            const rec = CRAFTING_RECIPES.pickaxes.find(r => r.tier === tierKey);
             if (statusEl) runtime.setCraftStatus(statusEl, owned, atSmith);
             if (btn) {
                 btn.disabled = !owned && !atSmith;
                 btn.style.opacity = (!owned && !atSmith) ? '0.62' : '1';
-                btn.title = (!owned && !atSmith) ? BLACKSMITH_STATION.message : '';
+                btn.title = (!owned && !atSmith)
+                    ? `${BLACKSMITH_STATION.message}${rec ? ` (${rec.costText})` : ''}`
+                    : (rec ? `Cost: ${rec.costText}` : '');
             }
         }
         lastGateAtSmith = atSmith;

@@ -9,11 +9,18 @@ import {
     ROYAL_OFFERING_DEFS,
     DAILY_BOUNTY_DEFS,
     DAILY_BOUNTY_IDS,
+    SMELT_RECIPES,
+    SMELT_RECIPE_IDS,
+    SMELT_MAX_JOBS,
+    SMELT_MAX_TOTAL_BARS,
+    FURNACE_STATION,
     BLACKSMITH_STATION,
+    canUseFurnace,
     canUseBlacksmith
 } from './config/mechanics.js';
 import { getPickaxeDurability } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
+import { startSmelt, claimSmeltedBars, getSmeltQueueSummary } from './crafting/smelter.js';
 import { equipTrinket, unequipTrinket, activateTimedBuff, performRoyalOffering, isActiveBuffValid } from './combat/trinkets.js';
 import { ensureCurrentDailyBounty, claimDailyBounty } from './sync/dailyBounty.js';
 
@@ -49,13 +56,23 @@ export const BUFF_DEFS = {
 
 export const TOWN_BUILDINGS = [
     {
+        id: 'furnace',
+        name: 'FURNACE',
+        shortLabel: 'Furnace',
+        icon: '🔥',
+        subtitle: 'Ore Smelter & Bar Queue',
+        x: FURNACE_STATION.x, y: FURNACE_STATION.y, radius: FURNACE_STATION.radius,
+        markerX: 274, markerY: 222,
+        ringColor: '251, 146, 60'
+    },
+    {
         id: 'blacksmith',
         name: 'BLACKSMITH',
         shortLabel: 'Blacksmith',
         icon: '⚒️',
         subtitle: 'Pickaxe Forge & Upgrades',
         x: BLACKSMITH_STATION.x, y: BLACKSMITH_STATION.y, radius: BLACKSMITH_STATION.radius,
-        markerX: 348, markerY: 222,
+        markerX: 356, markerY: 222,
         ringColor: '245, 158, 11'
     },
     {
@@ -377,13 +394,104 @@ export function installTownBuildings(runtime) {
 
         const curTier = runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0;
 
-        if (id === 'blacksmith') {
+        if (id === 'furnace') {
+            const nowMs = Date.now();
+            const summary = getSmeltQueueSummary(runtime, nowMs);
+            const barLine = `Bars: ${runtime.inventory.copperBar || 0} Cu · ${runtime.inventory.slimeAlloy || 0} Alloy · ${runtime.inventory.goldBar || 0} Au · ${runtime.inventory.crystalBar || 0} Cry`;
+            const info = document.createElement('div');
+            info.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
+            info.textContent = `${barLine} · Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+            panelBody.appendChild(info);
+
+            // Claim ready bars button
+            const hasReady = summary.totalReady > 0;
+            const readyText = hasReady
+                ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
+                : 'No completed bars ready yet.';
+            panelBody.appendChild(createActionRow({
+                title: `Claim Ready Bars (${summary.totalReady})`,
+                sub: readyText,
+                badge: hasReady ? 'CLAIM' : 'WAIT',
+                badgeClass: (hasReady ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: !hasReady,
+                onClick: async () => {
+                    const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                    const res = runtime.tryClaimSmeltedBars
+                        ? await runtime.tryClaimSmeltedBars({ nowMs: Date.now(), commitSave })
+                        : await claimSmeltedBars(runtime, { nowMs: Date.now(), commitSave });
+                    if (res.ok) {
+                        runtime.SFX?.craft?.();
+                        const got = Object.entries(res.claimed || {}).map(([k, v]) => `+${v} ${k}`).join(', ');
+                        runtime.showToast(`Claimed ${got}!`);
+                    } else if (res.reason === 'conflict') {
+                        runtime.showToast('Claim cancelled — cloud save newer.');
+                    } else if (res.reason === 'busy') {
+                        runtime.showToast('Another transaction is in progress.');
+                    }
+                    runtime.updateHUD();
+                    if (runtime.townUI.activeBuildingId === 'furnace') runtime.renderBuildingPanel();
+                }
+            }));
+
+            // Active/queued timestamp countdown rows (computed from Date.now(), never tick counters)
+            if (summary.jobs.length > 0) {
+                const qHeader = document.createElement('div');
+                qHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+                qHeader.textContent = 'Smelting Queue (Live Timestamp)';
+                panelBody.appendChild(qHeader);
+                for (const j of summary.jobs) {
+                    const statusLabel = j.pendingQty === 0
+                        ? 'READY'
+                        : `${Math.ceil(j.remainingMs / 1000)}s left`;
+                    const row = document.createElement('div');
+                    row.className = 'town-info-box rounded-lg p-2 text-[10px] flex items-center justify-between gap-2';
+                    const l = document.createElement('span');
+                    l.textContent = `${j.label} ×${j.remainingInJob} (${j.readyQty} ready, ${j.pendingQty} smelting)`;
+                    const r = document.createElement('span');
+                    r.className = j.pendingQty === 0 ? 'font-bold text-emerald-300' : 'town-muted';
+                    r.textContent = statusLabel;
+                    row.append(l, r);
+                    panelBody.appendChild(row);
+                }
+            }
+
+            // Smelt recipe buttons
+            const rHeader = document.createElement('div');
+            rHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            rHeader.textContent = 'Smelt Ore into Bars';
+            panelBody.appendChild(rHeader);
+            for (const rid of SMELT_RECIPE_IDS) {
+                const rec = SMELT_RECIPES[rid];
+                const canAfford = hasResources(runtime.inventory, rec.cost);
+                const canQueue = summary.freeJobSlots > 0 && summary.freeBarCapacity >= 1;
+                panelBody.appendChild(createActionRow({
+                    title: `Smelt ${rec.label} (${Math.round(rec.durationMs / 1000)}s)`,
+                    sub: `Cost: ${rec.costText}`,
+                    badge: !canQueue ? 'FULL' : (canAfford ? 'SMELT' : 'NEED'),
+                    badgeClass: (canQueue && canAfford ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: !canQueue,
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = runtime.tryStartSmelt
+                            ? await runtime.tryStartSmelt(rid, 1, { nowMs: Date.now(), commitSave })
+                            : await startSmelt(runtime, rid, 1, { nowMs: Date.now(), commitSave });
+                        if (res.ok) { runtime.SFX?.craft?.(); runtime.showToast(`Queued ${rec.label} (${Math.round(rec.durationMs / 1000)}s)!`); }
+                        else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${rec.costText}!`);
+                        else if (res.reason === 'queue_full' || res.reason === 'capacity_exceeded') runtime.showToast('Furnace queue is full!');
+                        else if (res.reason === 'conflict') runtime.showToast('Smelt cancelled — cloud save newer.');
+                        else if (res.reason === 'busy') runtime.showToast('Another transaction is in progress.');
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'furnace') runtime.renderBuildingPanel();
+                    }
+                }));
+            }
+        } else if (id === 'blacksmith') {
             const dur = getPickaxeDurability(runtime, runtime.player.pickaxeTier);
             const curSpec = PICKAXE_SPECS[runtime.player.pickaxeTier];
             const temperTag = dur.temperLevel > 0 ? ` +${dur.temperLevel}` : '';
             const note = document.createElement('div');
             note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            note.textContent = `Current: ${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Durability ${dur.current}/${dur.max} · 👑 ${runtime.inventory.crowns} Crowns`;
+            note.textContent = `Current: ${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max} · Bars: ${runtime.inventory.copperBar || 0} Cu / ${runtime.inventory.slimeAlloy || 0} Alloy / ${runtime.inventory.goldBar || 0} Au / ${runtime.inventory.crystalBar || 0} Cry`;
             panelBody.appendChild(note);
 
             const repairCostText = Object.entries(curSpec.repairCost || {}).map(([k, v]) => `${v} ${k}`).join(', ');
@@ -731,11 +839,19 @@ export function installTownBuildings(runtime) {
         }
     };
 
+    let lastFurnaceUiSec = 0;
     runtime.updateTownBuildings = function(dt) {
         if (runtime.townUI.innCooldown > 0) {
             const prevSec = Math.ceil(runtime.townUI.innCooldown);
             runtime.townUI.innCooldown = Math.max(0, runtime.townUI.innCooldown - dt);
             if (runtime.townUI.activeBuildingId === 'inn' && Math.ceil(runtime.townUI.innCooldown) !== prevSec) {
+                runtime.renderBuildingPanel();
+            }
+        }
+        if (runtime.townUI.activeBuildingId === 'furnace') {
+            const nowSec = Math.floor(Date.now() / 1000);
+            if (nowSec !== lastFurnaceUiSec) {
+                lastFurnaceUiSec = nowSec;
                 runtime.renderBuildingPanel();
             }
         }
