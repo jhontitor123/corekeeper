@@ -301,8 +301,12 @@
             bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
             left: calc(1rem + env(safe-area-inset-left, 0px));
             z-index: 30;
-            width: 18rem;
-            max-width: calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+            width: min(17rem, calc(50vw - 9rem));
+            max-width: calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+            pointer-events: none !important;
+        }
+        #town-chat-header,
+        #town-chat-body {
             pointer-events: auto;
         }
         #town-chat-header {
@@ -336,6 +340,8 @@
             display: flex;
             flex-direction: column;
             gap: .35rem;
+            max-height: min(12rem, 35vh);
+            overflow: hidden;
         }
         .town-chat-status {
             font-size: 9px;
@@ -430,11 +436,14 @@
             bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
             right: calc(1rem + env(safe-area-inset-right, 0px));
             z-index: 25;
-            width: 158px;
+            width: 152px;
+            max-width: calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
             padding: 3px;
             display: flex;
             flex-direction: column;
             gap: 2px;
+            pointer-events: none;
+            box-sizing: border-box;
         }
         #town-minimap.hidden { display: none !important; }
         #town-minimap-canvas {
@@ -487,10 +496,50 @@
         #town-status-bar { flex-wrap: wrap; }
         #hud-actions {
             top: calc(.75rem + env(safe-area-inset-top, 0px));
-            right: calc(.75rem + env(safe-area-inset-right, 0px));
+            right: calc(1rem + env(safe-area-inset-right, 0px));
+            max-width: calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+            padding-right: .25rem;
+            gap: .4rem .45rem;
+            align-items: center;
+            box-sizing: border-box;
+            overflow: visible;
+            pointer-events: none;
+        }
+        #hud-actions .touch-btn {
+            flex: 0 0 auto;
+            white-space: nowrap;
+            line-height: 1.2;
+            box-sizing: border-box;
+            pointer-events: auto;
+        }
+        #hud-actions #btn-scene-toggle {
+            min-width: 3.6rem;
+            padding-left: .7rem;
+            padding-right: .7rem;
+            text-align: center;
+        }
+        #hud-actions #btn-settings-toggle,
+        #hud-actions #btn-mute {
+            min-width: 2.15rem;
+            padding-left: .5rem;
+            padding-right: .5rem;
+            text-align: center;
+        }
+        #hud-actions #btn-craft-toggle {
+            min-width: 3.9rem;
+            padding-left: .8rem;
+            padding-right: .8rem;
+        }
+        #hud-actions #btn-reset {
+            min-width: 4.9rem;
+            padding-left: .8rem;
+            padding-right: .8rem;
         }
         body > .md\:flex.fixed.bottom-3 {
             bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
+            max-width: calc(100vw - 30rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+            white-space: nowrap;
+            box-sizing: border-box;
         }
         #town-prompt,
         #recall-hud {
@@ -559,18 +608,63 @@
         #btn-mine { min-width: 4.7rem; min-height: 4.7rem; }
         button:focus-visible, input:focus-visible { outline: 2px solid #67d5eb; outline-offset: 2px; }
 
+        @media (max-width: 900px) {
+            #hud-actions {
+                max-width: calc(50vw - 1.25rem - env(safe-area-inset-right, 0px));
+                gap: .35rem .4rem;
+            }
+            #hud-actions #save-status {
+                font-size: 8.5px;
+                padding: .2rem .4rem;
+            }
+            #town-chat-panel {
+                bottom: calc(3.2rem + env(safe-area-inset-bottom, 0px));
+                width: min(16.5rem, calc(50vw - 1.5rem - env(safe-area-inset-left, 0px)));
+            }
+            #town-minimap {
+                bottom: calc(3.2rem + env(safe-area-inset-bottom, 0px));
+                width: 144px;
+            }
+            body > .md\:flex.fixed.bottom-3 {
+                max-width: calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                gap: .65rem;
+                padding: .25rem .75rem;
+                font-size: 10px;
+            }
+        }
+
+        @media (max-width: 767px) {
+            #town-chat-panel {
+                bottom: calc(8.75rem + env(safe-area-inset-bottom, 0px));
+                left: calc(.75rem + env(safe-area-inset-left, 0px));
+                width: min(16.5rem, calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+            }
+            #town-chat-body { max-height: min(10.5rem, 32vh); }
+            .town-chat-list { max-height: 6rem; }
+            #town-minimap {
+                bottom: auto;
+                top: calc(9.5rem + env(safe-area-inset-top, 0px));
+                right: calc(.75rem + env(safe-area-inset-right, 0px));
+                width: 124px;
+            }
+        }
+
         @media (max-width: 640px) {
             #main-menu { padding: calc(.75rem + env(safe-area-inset-top, 0px)) calc(.75rem + env(safe-area-inset-right, 0px)) calc(.75rem + env(safe-area-inset-bottom, 0px)) calc(.75rem + env(safe-area-inset-left, 0px)); }
             #main-menu > div:first-child { margin-bottom: 0; }
             #main-menu .pixel-panel { padding: 1rem; }
-            #hud-left { top: calc(.5rem + env(safe-area-inset-top, 0px)); left: calc(.5rem + env(safe-area-inset-left, 0px)); max-width: min(54vw, calc(100vw - 9.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); gap: .3rem; }
+            #hud-left { top: calc(.5rem + env(safe-area-inset-top, 0px)); left: calc(.5rem + env(safe-area-inset-left, 0px)); max-width: min(50vw, calc(100vw - 11.25rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); gap: .3rem; }
             #hud-left > div:nth-child(2) { gap: .25rem .35rem; padding: .3rem .35rem; font-size: 10px; flex-wrap: wrap; }
             #hud-left > div:nth-child(2) > div { gap: 2px; flex: 0 0 auto; }
             #hud-left > div:nth-child(2) > div:nth-child(n+5) { padding-left: .2rem; }
             #hud-left > div:nth-child(3) { gap: .25rem; }
             #hud-left > div:nth-child(3) > div { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            #hud-actions { top: calc(.5rem + env(safe-area-inset-top, 0px)); right: calc(.5rem + env(safe-area-inset-right, 0px)); max-width: min(38vw, 8.25rem); gap: .3rem; }
-            #hud-actions .touch-btn { padding: .35rem .5rem; font-size: 10px; }
+            #hud-actions { top: calc(.5rem + env(safe-area-inset-top, 0px)); right: calc(.75rem + env(safe-area-inset-right, 0px)); max-width: min(46vw, 10.25rem); padding-right: .125rem; gap: .3rem .35rem; }
+            #hud-actions .touch-btn { padding: .35rem .5rem; font-size: 9.5px; min-width: 0; }
+            #hud-actions #btn-scene-toggle { min-width: 3rem; padding-left: .5rem; padding-right: .5rem; }
+            #hud-actions #btn-settings-toggle, #hud-actions #btn-mute { min-width: 1.9rem; padding-left: .4rem; padding-right: .4rem; }
+            #hud-actions #btn-craft-toggle { min-width: 3.3rem; padding-left: .52rem; padding-right: .52rem; }
+            #hud-actions #btn-reset { min-width: 4.1rem; padding-left: .52rem; padding-right: .52rem; }
             #town-minimap {
                 bottom: auto;
                 top: calc(9.85rem + env(safe-area-inset-top, 0px));
@@ -579,10 +673,11 @@
                 padding: 2px;
             }
             .town-minimap-legend { font-size: 6.5px; gap: 0 3px; }
-            #craft-panel { top: calc(3.25rem + env(safe-area-inset-top, 0px)); right: calc(.5rem + env(safe-area-inset-right, 0px)); width: min(18rem, 88vw); }
+            #craft-panel { top: calc(4.75rem + env(safe-area-inset-top, 0px)); right: calc(.5rem + env(safe-area-inset-right, 0px)); width: min(18rem, 88vw); }
             #joystick-zone { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: calc(1rem + env(safe-area-inset-left, 0px)); width: 6.25rem; height: 6.25rem; }
             #mobile-actions { bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px)); right: calc(1.25rem + env(safe-area-inset-right, 0px)); }
             #town-chat-panel { bottom: calc(8.25rem + env(safe-area-inset-bottom, 0px)); left: calc(.75rem + env(safe-area-inset-left, 0px)); width: min(15.5rem, calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))); }
+            #town-chat-body { max-height: min(9.5rem, 30vh); }
             .town-chat-list { max-height: 5.5rem; }
             #town-prompt, #recall-hud { bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
             #btn-torch { width: 3.4rem; height: 3.4rem; }
