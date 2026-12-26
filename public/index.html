@@ -72,6 +72,19 @@
                 <div class="text-[11px] text-stone-300 mt-0.5" id="account-email-label">Belum terhubung ke email</div>
             </div>
 
+            <!-- Background Music (local preference only) -->
+            <div id="settings-bgm-section" class="rounded-lg p-2.5 bg-stone-900/80 border border-stone-700 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="settings-bgm-volume" class="text-[11px] font-bold text-amber-200 uppercase tracking-wider">🎵 Music (BGM)</label>
+                    <div class="flex items-center gap-1.5">
+                        <span id="settings-bgm-volume-label" class="text-[10px] text-stone-300 font-semibold tabular-nums">30%</span>
+                        <button id="btn-settings-bgm-mute" type="button" class="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[10px] font-bold text-amber-200 whitespace-nowrap" aria-pressed="false">ON</button>
+                    </div>
+                </div>
+                <input id="settings-bgm-volume" type="range" min="0" max="100" step="1" value="30"
+                    class="w-full accent-amber-400 cursor-pointer" aria-label="Background Music Volume" />
+            </div>
+
             <!-- Ubah Nama / Display Name -->
             <div id="settings-nick-section" class="rounded-lg p-2.5 bg-stone-900/80 border border-stone-700 flex flex-col gap-2">
                 <div class="flex items-center justify-between gap-2">

@@ -95,6 +95,9 @@ export function getUiRefs() {
         toastEl: document.getElementById('toast'),
         saveStatusEl: document.getElementById('save-status'),
         btnMute: document.getElementById('btn-mute'),
+        settingsBgmVolume: document.getElementById('settings-bgm-volume'),
+        settingsBgmVolumeLabel: document.getElementById('settings-bgm-volume-label'),
+        btnSettingsBgmMute: document.getElementById('btn-settings-bgm-mute'),
         recallHud: document.getElementById('recall-hud'),
         recallBar: document.getElementById('recall-bar'),
         recallText: document.getElementById('recall-text'),
@@ -417,16 +420,62 @@ export function installUi(runtime) {
         el.replaceChildren(...nodes);
     };
 
+    // Sync BGM slider & mute button strictly from client-side BGM manager (localStorage only).
+    function syncBgmSettingsUI() {
+        const bgm = runtime.BGM;
+        if (!bgm || typeof bgm.getBgmState !== 'function') return;
+        const st = bgm.getBgmState();
+        const pct = Math.round((st.volume ?? 0.3) * 100);
+        if (runtime.settingsBgmVolume) runtime.settingsBgmVolume.value = String(pct);
+        if (runtime.settingsBgmVolumeLabel) runtime.settingsBgmVolumeLabel.textContent = st.bgmMuted ? 'MUTED' : `${pct}%`;
+        if (runtime.btnSettingsBgmMute) {
+            runtime.btnSettingsBgmMute.textContent = st.bgmMuted ? 'OFF' : 'ON';
+            runtime.btnSettingsBgmMute.setAttribute('aria-pressed', st.bgmMuted ? 'true' : 'false');
+        }
+    }
+    syncBgmSettingsUI();
+
+    if (runtime.settingsBgmVolume) {
+        runtime.settingsBgmVolume.addEventListener('input', () => {
+            if (!runtime.BGM) return;
+            runtime.BGM.unlock?.();
+            const raw = Number(runtime.settingsBgmVolume.value);
+            const nextVol = Number.isFinite(raw) ? raw / 100 : 0.3;
+            runtime.BGM.setBgmVolume(nextVol);
+            if (nextVol > 0 && runtime.BGM.getBgmState().bgmMuted) {
+                runtime.BGM.setBgmMuted(false);
+            }
+            syncBgmSettingsUI();
+        });
+    }
+    if (runtime.btnSettingsBgmMute) {
+        runtime.btnSettingsBgmMute.addEventListener('click', () => {
+            if (!runtime.BGM) return;
+            runtime.BGM.unlock?.();
+            const next = !runtime.BGM.getBgmState().bgmMuted;
+            runtime.BGM.setBgmMuted(next);
+            syncBgmSettingsUI();
+        });
+    }
+
+    function applyMasterMute(muted) {
+        if (runtime.BGM) runtime.BGM.setMuted(muted);
+        runtime.btnMenuMute.textContent = muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+        runtime.btnMute.textContent = muted ? '🔇' : '🔊';
+    }
+
     // Play as Guest button
     runtime.btnPlay.addEventListener('click', () => {
         runtime.SFX.unlock();
+        if (runtime.BGM) runtime.BGM.unlock?.();
         runtime.mainMenuEl.classList.add('hidden');
         runtime.switchScene('town');
         if (window.loginAsGuestAndStart) window.loginAsGuestAndStart();
     });
-    runtime.btnMenuMute.addEventListener('click', () => { runtime.SFX.unlock(); const m = runtime.SFX.toggleMute(); runtime.btnMenuMute.textContent = m ? '🔇 Sound: OFF' : '🔊 Sound: ON'; runtime.btnMute.textContent = m ? '🔇' : '🔊'; });
+    runtime.btnMenuMute.addEventListener('click', () => { runtime.SFX.unlock(); runtime.BGM?.unlock?.(); const m = runtime.SFX.toggleMute(); applyMasterMute(m); });
     runtime.btnSceneToggle.addEventListener('click', () => {
         runtime.SFX.unlock();
+        runtime.BGM?.unlock?.();
         if (runtime.mpState.scene !== 'mine') return;
         if (runtime.mpState.recallTimer > 0) { cancelTownRecall(runtime, 'manual'); runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall cancelled.'); }
         else { const dur = startTownRecall(runtime); runtime.recallHud.classList.remove('hidden'); runtime.SFX.portal(); runtime.showToast(`Channeling return to Town (${dur}s)...`); }
@@ -437,7 +486,7 @@ export function installUi(runtime) {
     runtime.btnMine.addEventListener('mouseup', () => runtime.touchMine.buttonHeld = false);
     runtime.btnTorch.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); if (runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(false); }, { passive: false });
     runtime.btnTorch.addEventListener('click', () => { if (runtime.mpState.scene === 'mine') runtime.placeTorchAtPlayerOrCursor(false); });
-    runtime.btnMute.addEventListener('click', () => { runtime.SFX.unlock(); const m = runtime.SFX.toggleMute(); runtime.btnMute.textContent = m ? '🔇' : '🔊'; runtime.btnMenuMute.textContent = m ? '🔇 Sound: OFF' : '🔊 Sound: ON'; runtime.showToast(m ? 'Sound Off' : 'Sound On'); });
+    runtime.btnMute.addEventListener('click', () => { runtime.SFX.unlock(); runtime.BGM?.unlock?.(); const m = runtime.SFX.toggleMute(); applyMasterMute(m); runtime.showToast(m ? 'Sound Off' : 'Sound On'); });
     runtime.resetGuard = createResetGuard({
         timeoutMs: 6000,
         onArmChange(armed) {

@@ -38,6 +38,7 @@ export function installActions(runtime) {
             runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
             if (runtime.closeBuildingPanel) runtime.closeBuildingPanel();
             if (window.__TOWN_CHAT__?.setScene) window.__TOWN_CHAT__.setScene('mine');
+            if (runtime.BGM) runtime.BGM.update(runtime);
             runtime.SFX.portal(); runtime.showToast('Entered Solo Mine Instance!');
         } else if (target === 'town' && runtime.mpState.scene !== 'town') {
             if (runtime.mpState.scene === 'mine') {
@@ -58,6 +59,7 @@ export function installActions(runtime) {
             if (runtime.refreshTownStatusUI) runtime.refreshTownStatusUI();
             if (window.saveGameToCloud) window.saveGameToCloud(true, { immediate: true });
             if (window.__TOWN_CHAT__?.setScene) window.__TOWN_CHAT__.setScene('town');
+            if (runtime.BGM) runtime.BGM.update(runtime);
             runtime.SFX.portal(); runtime.showToast('Entered Town Lobby!');
         }
 
@@ -352,6 +354,7 @@ export function installActions(runtime) {
         try {
             runtime.globalTime += dt;
             if (runtime.mpState.portalCooldown > 0) runtime.mpState.portalCooldown = Math.max(0, runtime.mpState.portalCooldown - dt);
+            if (runtime.BGM) runtime.BGM.update(runtime);
             if (runtime.mpState.scene === 'menu') return;
             if (runtime.updateBuffs) runtime.updateBuffs(dt);
             const expiredActive = pruneExpiredActiveBuffs(runtime.activeBuffs, Date.now());

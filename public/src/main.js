@@ -1,6 +1,7 @@
 import * as config from './config.js?v=town-buildings-2';
 import { createState } from './state.js?v=crown-buffs-1';
 import { SFX } from './audio.js';
+import { installBgm } from './bgm.js';
 import { installWorld } from './world.js';
 import { installActions } from './actions.js?v=respawn-fix-1';
 import { installInput } from './input.js?v=mine-cam-2';
@@ -25,6 +26,7 @@ const runtime = {
 };
 
 installWorld(runtime);
+installBgm(runtime);
 installActions(runtime);
 installTownBuildings(runtime);
 installRender(runtime);
