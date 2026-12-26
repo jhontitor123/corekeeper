@@ -40,6 +40,7 @@ export function installWorld(runtime) {
 
         runtime.map = []; runtime.tileHP = []; runtime.tileSeed = []; runtime.torches = []; runtime.slimes = [];
         runtime.particles = []; runtime.shockwaves = []; runtime.floatingDrops = []; runtime.boss = null;
+        if (runtime.clearMineInteractables) runtime.clearMineInteractables(); else { runtime.mineProps = []; runtime.hazardTiles = []; }
         const cx = Math.floor(runtime.MAP_W / 2), cy = Math.floor(runtime.MAP_H / 2);
 
         for (let y = 0; y < runtime.MAP_H; y++) {
@@ -124,6 +125,11 @@ export function installWorld(runtime) {
             }
         }
         if (runtime.inventory.torches < 2) runtime.inventory.torches = 4;
+        // Mine props & telegraphed hazards exist only inside mine instances (never Town Lobby / menu).
+        if (runtime.mpState.scene === 'mine') {
+            if (runtime.spawnMineProps) runtime.spawnMineProps();
+            if (runtime.spawnHazardTiles) runtime.spawnHazardTiles();
+        }
         runtime.updateHUD();
 
     };

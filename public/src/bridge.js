@@ -2,6 +2,8 @@ import { normalizePickaxeDurability, normalizePickaxeTemper } from './mining/dur
 import { normalizeTrinkets, normalizeActiveBuffs } from './combat/trinkets.js';
 import { normalizeDailyBounty } from './sync/dailyBounty.js';
 import { normalizeSmelterState } from './crafting/smelter.js';
+import { normalizeFoodBuff } from './combat/foodBuff.js';
+import { normalizeStash } from './economy/lobbyDeposit.js';
 import { BOSS_CONFIG, BAR_KEYS, TRINKET_SLOT_COUNT } from './config/mechanics.js';
 
 export function installBridge(runtime) {
@@ -70,6 +72,8 @@ export function installBridge(runtime) {
                 equippedTrinkets: normTrinkets.equippedTrinkets,
                 dailyBounty: normalizeDailyBounty(runtime.dailyBounty, savedAt),
                 smelterState: normalizeSmelterState(runtime.smelterState, savedAt),
+                stash: normalizeStash(runtime.stash),
+                foodBuff: normalizeFoodBuff(runtime.foodBuff, savedAt),
                 torches: runtime.torches.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), phase: Number(t.phase.toFixed(2)) })),
                 arenaCenter: { ...runtime.arenaCenter }, mapW: runtime.MAP_W, mapH: runtime.MAP_H,
                 mapData: runtime.map.map(r => r.join('')).join(''),
@@ -116,6 +120,8 @@ export function installBridge(runtime) {
                 runtime.equippedTrinkets = trinkets.equippedTrinkets;
                 runtime.dailyBounty = normalizeDailyBounty(data.dailyBounty, nowMs);
                 runtime.smelterState = normalizeSmelterState(data.smelterState, nowMs);
+                runtime.stash = normalizeStash(data.stash);
+                runtime.foodBuff = normalizeFoodBuff(data.foodBuff, nowMs);
                 const finiteOr = (val, fallback) => {
                     if (val === null || val === undefined || val === '') return fallback;
                     const n = Number(val);

@@ -947,6 +947,40 @@ export function installTownBuildings(runtime) {
                 disabled: fullHp,
                 onClick: () => runtime.craftHealGel()
             }));
+
+            // Town Lobby-only atomic deposit: carried ores + bars -> Town Stash (txGuard protected).
+            const depositKeys = ['ore', ...BAR_KEYS];
+            const carried = depositKeys.reduce((sum, k) => {
+                const n = Number(runtime.inventory?.[k]);
+                return sum + (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+            }, 0);
+            const stash = runtime.stash || {};
+            const stashedTotal = depositKeys.reduce((sum, k) => {
+                const n = Number(stash[k]);
+                return sum + (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+            }, 0);
+            panelBody.appendChild(createActionRow({
+                iconKey: 'ore',
+                title: 'Deposit Ores & Bars',
+                sub: `Town Stash: ${stashedTotal} stored`,
+                badge: carried > 0 ? `DEPOSIT ${carried}` : 'EMPTY',
+                badgeClass: (carried > 0 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: carried <= 0,
+                onClick: async () => {
+                    const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                    const res = runtime.tryDepositOresAndBars
+                        ? await runtime.tryDepositOresAndBars({ commitSave })
+                        : { ok: false, reason: 'lobby_required' };
+                    if (res?.ok) {
+                        runtime.SFX?.craft?.();
+                        runtime.showToast?.(`Deposited ${res.total} ores/bars into Town Stash.`);
+                    } else if (res?.reason === 'conflict') runtime.showToast?.('Deposit cancelled — cloud save newer.');
+                    else if (res?.reason === 'nothing_to_deposit') runtime.showToast?.('Nothing to deposit.');
+                    else runtime.showToast?.('Deposit available in Town Lobby only.');
+                    runtime.updateHUD?.();
+                    if (runtime.townUI && runtime.townUI.activeBuildingId === 'shop') runtime.renderBuildingPanel();
+                }
+            }));
         } else if (id === 'guild') {
             const portal = runtime.TOWN_PORTAL || { x: 480, y: 158 };
             const hint = getDirectionHint(runtime.player.x, runtime.player.y, portal.x, portal.y);

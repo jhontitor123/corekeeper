@@ -3,6 +3,7 @@ import { createState } from './state.js?v=crown-buffs-1';
 import { SFX } from './audio.js';
 import { installBgm } from './bgm.js';
 import { installWorld } from './world.js';
+import { installMineProps } from './world/mineProps.js';
 import { installActions } from './actions.js?v=respawn-fix-1';
 import { installInput } from './input.js?v=mine-cam-2';
 import { getUiRefs, installUi } from './ui.js?v=qa-polish-1';
@@ -26,6 +27,7 @@ const runtime = {
 };
 
 installWorld(runtime);
+installMineProps(runtime);
 installBgm(runtime);
 installActions(runtime);
 installTownBuildings(runtime);

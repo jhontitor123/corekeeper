@@ -19,6 +19,16 @@ import {
 import { shouldSpawnBossMinions, consumeBossSpawnThreshold, resetBossFight, updateBossLeash } from './combat/kingSlime.js';
 import { cancelTownRecall, stepTownRecall } from './recall/recall.js';
 import { recordBountyProgress } from './sync/dailyBounty.js';
+import {
+    findCleaveTargets,
+    applyKnockback,
+    clampEntityToBounds,
+    CLEAVE_ARC_DEG,
+    CLEAVE_MAX_TARGETS,
+    CLEAVE_DAMAGE_MULT,
+    KNOCKBACK_BY_KIND
+} from './combat/swing.js';
+import { depositOresAndBars, isLobbyScene } from './economy/lobbyDeposit.js';
 
 export function installActions(runtime) {
     runtime.switchScene = function(target) {
@@ -28,6 +38,8 @@ export function installActions(runtime) {
             runtime.mpState.status = '';
             if (runtime.refreshTownStatusUI) runtime.refreshTownStatusUI();
             runtime.mpState.scene = 'mine'; runtime.mpState.portalCooldown = 1.2;
+            if (runtime.spawnMineProps) runtime.spawnMineProps();
+            if (runtime.spawnHazardTiles) runtime.spawnHazardTiles();
             if (window.leaveTownPresence) window.leaveTownPresence();
             if (runtime.mpState.mineBackupPos) { runtime.player.x = runtime.mpState.mineBackupPos.x; runtime.player.y = runtime.mpState.mineBackupPos.y; }
             else { const cx = Math.floor(runtime.MAP_W / 2), cy = Math.floor(runtime.MAP_H / 2); runtime.player.x = (cx + 0.5) * runtime.TILE_SIZE; runtime.player.y = (cy + 2.5) * runtime.TILE_SIZE; }
@@ -47,6 +59,7 @@ export function installActions(runtime) {
                 if (runtime.boss && (runtime.boss.hp < runtime.boss.maxHp || runtime.boss.shieldLocked || runtime.hasBossMinionsAlive())) {
                     resetBossFight(runtime, 'town_exit');
                 }
+                if (runtime.clearMineInteractables) runtime.clearMineInteractables();
             }
             runtime.mpState.scene = 'town'; runtime.mpState.portalCooldown = 1.2;
             cancelTownRecall(runtime, 'scene_switch'); runtime.recallHud.classList.add('hidden');
@@ -146,6 +159,7 @@ export function installActions(runtime) {
         const r = ent.radius, nx = ent.x + dx, ny = ent.y + dy;
         if (!runtime.isSolid(nx - r, ent.y - r) && !runtime.isSolid(nx + r, ent.y - r) && !runtime.isSolid(nx - r, ent.y + r) && !runtime.isSolid(nx + r, ent.y + r)) ent.x = nx;
         if (!runtime.isSolid(ent.x - r, ny - r) && !runtime.isSolid(ent.x + r, ny - r) && !runtime.isSolid(ent.x - r, ny + r) && !runtime.isSolid(ent.x + r, ny + r)) ent.y = ny;
+        clampEntityToBounds(ent, runtime.MAP_W, runtime.MAP_H, runtime.TILE_SIZE);
 
     };
 
@@ -241,6 +255,14 @@ export function installActions(runtime) {
             return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
         }
         return temperPickaxe(runtime, tier, opts);
+    };
+
+    runtime.tryDepositOresAndBars = async function(opts = {}) {
+        if (!isLobbyScene(runtime)) {
+            runtime.showToast?.('Deposit ores and bars in the Town Lobby only.');
+            return { ok: false, reason: 'lobby_required' };
+        }
+        return depositOresAndBars(runtime, opts);
     };
 
     runtime.findAttackableEnemy = function() {
@@ -407,9 +429,12 @@ export function installActions(runtime) {
                 if (rc.completed) { runtime.switchScene('town'); return; }
             }
 
+            if (runtime.updateMineHazards) runtime.updateMineHazards(dt);
+
             const target = runtime.getActiveMiningTarget(), enemyTarget = runtime.findAttackableEnemy();
             const isMiningInput = runtime.mouse.leftDown || runtime.touchMine.canvasActive || runtime.touchMine.buttonHeld;
             const pick = runtime.PICKAXES[runtime.player.pickaxeTier];
+            if (isMiningInput && runtime.swingMineProps) runtime.swingMineProps(dt);
 
             if (isMiningInput && enemyTarget) {
                 runtime.player.swingTime += dt * 18;
@@ -419,24 +444,40 @@ export function installActions(runtime) {
                     if (enemyTarget.kind === 'boss' && runtime.hasBossMinionsAlive()) {
                         runtime.SFX.mineReject(); runtime.spawnDropText(ent.x, ent.y - 36, 'SHIELDED! Kill minions!', '#67e8f9');
                     } else {
-                        ent.hp -= pick.damage; ent.flashTimer = 0.14;
-                        const a = Math.atan2(ent.y - runtime.player.y, ent.x - runtime.player.x), kb = enemyTarget.kind === 'boss' ? 95 : 260;
-                        ent.knockVx = Math.cos(a) * kb; ent.knockVy = Math.sin(a) * kb;
-                        runtime.SFX.slimeHit(); runtime.spawnParticles(ent.x, ent.y, '#34d399', 7);
-                        runtime.spawnDropText(ent.x, ent.y - (enemyTarget.kind === 'boss' ? 32 : 16), `-${pick.damage}`, '#fef08a');
-                        runtime.camera.shake = Math.max(runtime.camera.shake, 3);
-                        if (enemyTarget.kind === 'boss' && shouldSpawnBossMinions(ent)) { consumeBossSpawnThreshold(ent); runtime.spawnBossMinions(); }
-                        if (ent.hp <= 0) {
-                            if (enemyTarget.kind === 'boss') runtime.defeatBoss();
-                            else {
-                                const wasMinion = ent.isBossMinion === true;
-                                runtime.slimes.splice(runtime.slimes.indexOf(ent), 1);
-                                const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
-                                runtime.inventory.gel += gel; runtime.SFX.slimeDefeat(); runtime.spawnParticles(ent.x, ent.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
-                                recordBountyProgress(runtime, 'slime_slayer', 1, Date.now());
-                                runtime.spawnDropText(ent.x, ent.y - 10, `+${gel} Slime Gel`, '#34d399'); runtime.updateHUD();
-                                if (wasMinion && runtime.boss && !runtime.hasBossMinionsAlive()) { runtime.showToast('Boss Shield Broken!'); runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 44, 'SHIELD BROKEN!', '#fde047'); }
+                        const killSlime = (s, wasMinion) => {
+                            const idx = runtime.slimes.indexOf(s);
+                            if (idx !== -1) runtime.slimes.splice(idx, 1);
+                            const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
+                            runtime.inventory.gel += gel; runtime.SFX.slimeDefeat(); runtime.spawnParticles(s.x, s.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
+                            recordBountyProgress(runtime, 'slime_slayer', 1, Date.now());
+                            runtime.spawnDropText(s.x, s.y - 10, `+${gel} Slime Gel`, '#34d399'); runtime.updateHUD();
+                            if (wasMinion && runtime.boss && !runtime.hasBossMinionsAlive()) { runtime.showToast('Boss Shield Broken!'); runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 44, 'SHIELD BROKEN!', '#fde047'); }
+                        };
+                        const strikeEnemy = (targetEnt, dmg, isPrimary) => {
+                            targetEnt.hp -= dmg; targetEnt.flashTimer = 0.14;
+                            const a = Math.atan2(targetEnt.y - runtime.player.y, targetEnt.x - runtime.player.x);
+                            const kb = targetEnt === runtime.boss ? KNOCKBACK_BY_KIND.boss : (targetEnt.isBossMinion ? KNOCKBACK_BY_KIND.bossMinion : KNOCKBACK_BY_KIND.slime);
+                            applyKnockback(targetEnt, a, kb);
+                            runtime.SFX.slimeHit(); runtime.spawnParticles(targetEnt.x, targetEnt.y, '#34d399', isPrimary ? 7 : 4);
+                            runtime.spawnDropText(targetEnt.x, targetEnt.y - (targetEnt === runtime.boss ? 32 : 16), `-${dmg}`, isPrimary ? '#fef08a' : '#fde68a');
+                            runtime.camera.shake = Math.max(runtime.camera.shake, isPrimary ? 3 : 2);
+                            if (targetEnt === runtime.boss && shouldSpawnBossMinions(targetEnt)) { consumeBossSpawnThreshold(targetEnt); runtime.spawnBossMinions(); }
+                            if (targetEnt.hp <= 0) {
+                                if (targetEnt === runtime.boss) runtime.defeatBoss();
+                                else killSlime(targetEnt, targetEnt.isBossMinion === true);
                             }
+                        };
+                        strikeEnemy(ent, pick.damage, true);
+                        // Cleave secondaries: slimes inside the forward swing arc take reduced damage + tuned knockback.
+                        const cleaveDmg = Math.max(1, Math.round(pick.damage * CLEAVE_DAMAGE_MULT));
+                        const cleaveTargets = findCleaveTargets(runtime.player, ent, runtime.slimes, {
+                            range: runtime.ATTACK_RANGE * runtime.TILE_SIZE,
+                            arcDeg: CLEAVE_ARC_DEG,
+                            maxTargets: CLEAVE_MAX_TARGETS
+                        });
+                        for (const sec of cleaveTargets) {
+                            if (!runtime.slimes.includes(sec)) continue;
+                            strikeEnemy(sec, cleaveDmg, false);
                         }
                     }
                 }

@@ -13,6 +13,7 @@ import {
     getDefaultPickaxeTemperMap
 } from '../config/mechanics.js';
 import { getTrinketMiningSpeedBonus, getActiveBuffMiningSpeedMult } from '../combat/trinkets.js';
+import { getFoodBuffMiningSpeedMult } from '../combat/foodBuff.js';
 
 /**
  * Backward-compatible normalization of per-pickaxe temper levels (integer 0..2).
@@ -143,7 +144,8 @@ export function getEffectiveMiningSpeed(state, { tileTier = 0, nowMs = Date.now(
     const durabilityPenalty = dur.broken ? ZERO_DURABILITY_SPEED_MULT : 1.0;
     const trinketBonus = getTrinketMiningSpeedBonus(state?.equippedTrinkets);
     const buffMult = getActiveBuffMiningSpeedMult(state, nowMs);
-    const totalMult = tierPenalty * durabilityPenalty * (1 + temperBonus) * (1 + trinketBonus) * buffMult;
+    const foodMult = getFoodBuffMiningSpeedMult(state, nowMs);
+    const totalMult = tierPenalty * durabilityPenalty * (1 + temperBonus) * (1 + trinketBonus) * buffMult * foodMult;
     const effectiveDpsFactor = clampEffectiveMiningSpeed(spec.speedMult * totalMult);
     return {
         canMine,
@@ -154,6 +156,7 @@ export function getEffectiveMiningSpeed(state, { tileTier = 0, nowMs = Date.now(
         temperBonus,
         trinketBonus,
         buffMult,
+        foodMult,
         multiplier: totalMult,
         effectiveDpsFactor,
         broken: dur.broken

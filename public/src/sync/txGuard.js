@@ -49,6 +49,18 @@ function cloneSmelterState(smelter) {
     };
 }
 
+function cloneStash(stash) {
+    if (!stash || typeof stash !== 'object' || Array.isArray(stash)) return {};
+    const out = {};
+    for (const [k, v] of Object.entries(stash)) out[k] = Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0;
+    return out;
+}
+
+function cloneFoodBuff(foodBuff) {
+    if (!foodBuff || typeof foodBuff !== 'object' || Array.isArray(foodBuff)) return null;
+    return { ...foodBuff };
+}
+
 export function snapshotEconomyState(state) {
     return {
         pickaxeTier: state?.player?.pickaxeTier,
@@ -65,7 +77,9 @@ export function snapshotEconomyState(state) {
         equippedTrinkets: Array.isArray(state?.equippedTrinkets) ? [...state.equippedTrinkets] : [],
         activeBuffs: cloneActiveBuffs(state?.activeBuffs),
         dailyBounty: cloneDailyBounty(state?.dailyBounty),
-        smelterState: cloneSmelterState(state?.smelterState)
+        smelterState: cloneSmelterState(state?.smelterState),
+        stash: cloneStash(state?.stash),
+        foodBuff: cloneFoodBuff(state?.foodBuff)
     };
 }
 
@@ -82,6 +96,8 @@ export function restoreEconomyState(state, snap) {
     state.activeBuffs = cloneActiveBuffs(snap.activeBuffs);
     state.dailyBounty = snap.dailyBounty ? cloneDailyBounty(snap.dailyBounty) : null;
     state.smelterState = snap.smelterState ? cloneSmelterState(snap.smelterState) : null;
+    if ('stash' in snap) state.stash = cloneStash(snap.stash);
+    if ('foodBuff' in snap) state.foodBuff = cloneFoodBuff(snap.foodBuff);
 }
 
 function isCommitSuccess(res) {
