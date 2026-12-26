@@ -1,0 +1,193 @@
+// Single Source of Truth for Core Keeper balance & mechanics rules.
+// Pure constants, validators, and calculation helpers shared across mining, crafting, combat, recall, and sync.
+
+export const MAX_PICKAXE_TIER_ABOVE_ORE = 1;
+export const LOWER_TIER_SPEED_MULT = 0.4;
+export const ZERO_DURABILITY_SPEED_MULT = 0.35;
+export const DURABILITY_LOSS_PER_BREAK = 1;
+export const DURABILITY_LOSS_PER_HIT = 0.25;
+export const TRINKET_SLOT_COUNT = 2;
+
+export const PICKAXE_SPECS = {
+    wood: {
+        id: 'wood', name: 'Wood Pickaxe', tier: 0, speedMult: 1.0, damage: 12,
+        maxDurability: 40, repairCost: { dirt: 2 }
+    },
+    stone: {
+        id: 'stone', name: 'Stone Pickaxe', tier: 1, speedMult: 2.0, damage: 22,
+        maxDurability: 70, repairCost: { stone: 2 }
+    },
+    copper: {
+        id: 'copper', name: 'Copper Pickaxe', tier: 2, speedMult: 3.5, damage: 34,
+        maxDurability: 100, repairCost: { ore: 2, stone: 1 }
+    },
+    gold: {
+        id: 'gold', name: 'Golden Pickaxe', tier: 3, speedMult: 5.0, damage: 48,
+        maxDurability: 140, repairCost: { ore: 3, stone: 2 }
+    },
+    crystal: {
+        id: 'crystal', name: 'Crystal Pickaxe', tier: 4, speedMult: 7.0, damage: 68,
+        maxDurability: 200, repairCost: { ore: 4, gel: 2 }
+    }
+};
+
+export const PICKAXE_ORDER = ['wood', 'stone', 'copper', 'gold', 'crystal'];
+
+export const CRAFTING_RECIPES = {
+    pickaxes: [
+        { tier: 'stone',   label: 'Stone Pickaxe',   stats: '2x Mine | 22 DMG',   cost: { stone: 5 },        costText: '5 Stone',         colorClass: 'text-stone-200' },
+        { tier: 'copper',  label: 'Copper Pickaxe',  stats: '3.5x Mine | 34 DMG', cost: { ore: 4, stone: 4 }, costText: '4 Ore, 4 Stone',  colorClass: 'text-amber-300' },
+        { tier: 'gold',    label: 'Golden Pickaxe',  stats: '5x Mine | 48 DMG',   cost: { ore: 6, stone: 6 }, costText: '6 Ore, 6 Stone',  colorClass: 'text-yellow-300' },
+        { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { ore: 10, gel: 4 },  costText: '10 Ore, 4 Gel',   colorClass: 'text-sky-300' }
+    ]
+};
+
+export const TRINKET_DEFS = {
+    miner_ring: {
+        id: 'miner_ring',
+        name: 'Miner Ring',
+        shortLabel: 'Miner Ring',
+        icon: '💍',
+        stats: '+25% Mining Speed',
+        miningSpeedBonus: 0.25,
+        cost: { ore: 4, gel: 3 },
+        costText: '4 Ore, 3 Gel'
+    },
+    recall_charm: {
+        id: 'recall_charm',
+        name: 'Recall Charm',
+        shortLabel: 'Recall Charm',
+        icon: '🧿',
+        stats: 'Town Recall 5s → 3s',
+        recallDurationSec: 3.0,
+        cost: { ore: 3, crowns: 1 },
+        costText: '3 Ore, 1 Crown'
+    }
+};
+
+export const ACTIVE_BUFF_DEFS = {
+    mining_frenzy: {
+        id: 'mining_frenzy',
+        label: 'Mining Frenzy',
+        shortLabel: 'Frenzy',
+        icon: '⚡',
+        stats: '+50% Mining Speed | 3:00',
+        cost: { crowns: 1 },
+        costText: '1 Crown',
+        durationSec: 180,
+        miningSpeedMult: 1.5,
+        auraColor: '251, 191, 36'
+    },
+    slime_guard: {
+        id: 'slime_guard',
+        label: 'Slime Guard',
+        shortLabel: 'Guard',
+        icon: '🛡',
+        stats: '-35% Damage & +0.45s i-frames | 3:00',
+        cost: { crowns: 1, gel: 2 },
+        costText: '1 Crown, 2 Gel',
+        durationSec: 180,
+        damageReduction: 0.35,
+        extraIFramesSec: 0.45,
+        auraColor: '103, 232, 249'
+    }
+};
+
+export const MAX_ACTIVE_BUFF_DURATION_MS = 600 * 1000;
+
+export const RECALL_CONFIG = {
+    baseDurationSec: 5.0,
+    cancelOnHit: true
+};
+
+export const BOSS_CONFIG = {
+    maxHp: 500,
+    spawnThresholdStepPct: 10,
+    initialNextSpawnHpPct: 90,
+    leashRadiusTiles: 16,
+    resetDelaySec: 4.0,
+    radius: 28,
+    minionHp: 35,
+    minionRadius: 10
+};
+
+export const DAILY_BOUNTY_DEFS = {
+    crystal_ore: {
+        id: 'crystal_ore',
+        label: 'Mine Crystal Ore',
+        target: 3,
+        reward: { ore: 3, crowns: 1 },
+        rewardText: '3 Ore, 1 Crown'
+    },
+    slime_slayer: {
+        id: 'slime_slayer',
+        label: 'Defeat Slimes',
+        target: 5,
+        reward: { gel: 4, stone: 4 },
+        rewardText: '4 Gel, 4 Stone'
+    },
+    king_slime: {
+        id: 'king_slime',
+        label: 'Clear King Slime',
+        target: 1,
+        reward: { crowns: 1, ore: 5, gel: 6 },
+        rewardText: '1 Crown, 5 Ore, 6 Gel'
+    }
+};
+
+export const DAILY_BOUNTY_IDS = Object.keys(DAILY_BOUNTY_DEFS);
+
+/**
+ * Rule: pickaxe may mine tiles up to +1 tier above its own tier.
+ * Crystal Ore (tier 4) therefore requires at least Golden Pickaxe (tier 3).
+ */
+export function canMineTileTier(pickaxeTierKeyOrNum, tileTier) {
+    const pTier = typeof pickaxeTierKeyOrNum === 'number'
+        ? pickaxeTierKeyOrNum
+        : (PICKAXE_SPECS[pickaxeTierKeyOrNum]?.tier ?? 0);
+    const tTier = Number.isFinite(Number(tileTier)) ? Number(tileTier) : 0;
+    return tTier <= pTier + MAX_PICKAXE_TIER_ABOVE_ORE;
+}
+
+export function getTierSpeedPenalty(pickaxeTierKeyOrNum, tileTier) {
+    const pTier = typeof pickaxeTierKeyOrNum === 'number'
+        ? pickaxeTierKeyOrNum
+        : (PICKAXE_SPECS[pickaxeTierKeyOrNum]?.tier ?? 0);
+    return Number(tileTier) === pTier + MAX_PICKAXE_TIER_ABOVE_ORE ? LOWER_TIER_SPEED_MULT : 1.0;
+}
+
+export function getUTCDateKey(nowMs = Date.now()) {
+    const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now());
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+export function hasResources(inv, cost) {
+    if (!inv || typeof inv !== 'object' || !cost || typeof cost !== 'object') return false;
+    return Object.entries(cost).every(([k, amt]) => (Number(inv[k]) || 0) >= amt);
+}
+
+export function spendResources(inv, cost) {
+    if (!inv || typeof inv !== 'object' || !cost || typeof cost !== 'object') return;
+    Object.entries(cost).forEach(([k, amt]) => {
+        inv[k] = Math.max(0, (Number(inv[k]) || 0) - amt);
+    });
+}
+
+export function grantResources(inv, reward) {
+    if (!inv || typeof inv !== 'object' || !reward || typeof reward !== 'object') return;
+    Object.entries(reward).forEach(([k, amt]) => {
+        inv[k] = Math.max(0, (Number(inv[k]) || 0) + (Number(amt) || 0));
+    });
+}
+
+export function getDefaultPickaxeDurabilityMap() {
+    const out = {};
+    for (const tier of PICKAXE_ORDER) {
+        const max = PICKAXE_SPECS[tier].maxDurability;
+        out[tier] = { durability: max, maxDurability: max };
+    }
+    return out;
+}

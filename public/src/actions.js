@@ -1,3 +1,10 @@
+import { canMineTileTier, DURABILITY_LOSS_PER_BREAK } from './config/mechanics.js';
+import { consumePickaxeDurability, getEffectiveMiningSpeed } from './mining/durability.js';
+import { calculateIncomingDamage, pruneExpiredActiveBuffs } from './combat/trinkets.js';
+import { shouldSpawnBossMinions, consumeBossSpawnThreshold, resetBossFight, updateBossLeash } from './combat/kingSlime.js';
+import { cancelTownRecall, stepTownRecall } from './recall/recall.js';
+import { recordBountyProgress } from './sync/dailyBounty.js';
+
 export function installActions(runtime) {
     runtime.switchScene = function(target) {
 
@@ -18,9 +25,15 @@ export function installActions(runtime) {
             if (window.__TOWN_CHAT__?.setScene) window.__TOWN_CHAT__.setScene('mine');
             runtime.SFX.portal(); runtime.showToast('Entered Solo Mine Instance!');
         } else if (target === 'town' && runtime.mpState.scene !== 'town') {
-            if (runtime.mpState.scene === 'mine') runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
+            if (runtime.mpState.scene === 'mine') {
+                runtime.mpState.mineBackupPos = { x: runtime.player.x, y: runtime.player.y };
+                // Anti-cheese: leaving Mine for Town resets any active King Slime fight & clears shield lock/minions.
+                if (runtime.boss && (runtime.boss.hp < runtime.boss.maxHp || runtime.boss.shieldLocked || runtime.hasBossMinionsAlive())) {
+                    resetBossFight(runtime, 'town_exit');
+                }
+            }
             runtime.mpState.scene = 'town'; runtime.mpState.portalCooldown = 1.2;
-            runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden');
+            cancelTownRecall(runtime, 'scene_switch'); runtime.recallHud.classList.add('hidden');
             runtime.player.x = runtime.TOWN_SPAWN.x; runtime.player.y = runtime.TOWN_SPAWN.y;
             runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y;
             runtime.bossHud.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
@@ -137,7 +150,7 @@ export function installActions(runtime) {
     };
 
     runtime.canMineTile = function(type) {
-     return (runtime.TILE_DATA[type]?.tier ?? 0) <= (runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0) + 1;
+        return canMineTileTier(runtime.player.pickaxeTier, runtime.TILE_DATA[type]?.tier ?? 0);
     };
 
     runtime.findAttackableEnemy = function() {
@@ -156,12 +169,14 @@ export function installActions(runtime) {
     runtime.damagePlayer = function(amount, sourceX, sourceY, knockStrength = 240) {
 
         if (runtime.player.iFrames > 0 || runtime.mpState.scene !== 'mine') return;
-        if (runtime.mpState.recallTimer > 0) { runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall interrupted by hit!'); }
-        runtime.player.hp -= amount; runtime.player.iFrames = 0.85;
+        const rc = cancelTownRecall(runtime, 'hit');
+        if (rc.cancelled) { runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall interrupted by hit!'); }
+        const dmgResult = calculateIncomingDamage(amount, runtime, Date.now(), 0.85);
+        runtime.player.hp -= dmgResult.damage; runtime.player.iFrames = dmgResult.iFrames;
         const a = Math.atan2(runtime.player.y - sourceY, runtime.player.x - sourceX);
         runtime.player.knockVx = Math.cos(a) * knockStrength; runtime.player.knockVy = Math.sin(a) * knockStrength;
         runtime.SFX.playerHit(); runtime.spawnParticles(runtime.player.x, runtime.player.y, '#fb7185', 8);
-        runtime.spawnDropText(runtime.player.x, runtime.player.y - 18, `-${amount}`, '#fb7185');
+        runtime.spawnDropText(runtime.player.x, runtime.player.y - 18, `-${dmgResult.damage}${dmgResult.guardActive ? ' (GUARD)' : ''}`, '#fb7185');
         runtime.camera.shake = Math.max(runtime.camera.shake, 5.5); runtime.updateHUD();
         if (runtime.player.hp <= 0) runtime.respawnPlayer();
 
@@ -184,6 +199,7 @@ export function installActions(runtime) {
         const bx = runtime.boss.x, by = runtime.boss.y; runtime.boss = null;
         runtime.bossHud.classList.add('hidden'); runtime.bossShieldBadge.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
         runtime.inventory.crowns++; runtime.inventory.gel += 12; runtime.inventory.ore += 8; runtime.SFX.victory();
+        recordBountyProgress(runtime, 'king_slime', 1, Date.now());
         runtime.spawnParticles(bx, by, '#34d399', 36, 1.8); runtime.spawnParticles(bx, by, '#facc15', 24, 1.6);
         runtime.spawnDropText(bx, by - 24, '+12 Gel  +8 Ore', '#facc15'); runtime.spawnDropText(bx, by - 44, '👑 CROWN TROPHY!', '#fde047');
         runtime.camera.shake = 10; runtime.updateHUD(); runtime.showToast('🎉 VICTORY! King Slime Defeated! (+👑 Crown)', 3500);
@@ -193,6 +209,11 @@ export function installActions(runtime) {
     runtime.updateBoss = function(dt) {
 
         if (!runtime.boss || runtime.mpState.scene !== 'mine') { runtime.bossHud.classList.add('hidden'); runtime.bossShieldBadge.classList.add('hidden'); runtime.hudCompass.classList.add('hidden'); return; }
+        const leashResult = updateBossLeash(runtime, dt);
+        if (leashResult.reset) {
+            runtime.showToast('King Slime reset — stayed outside arena!');
+            runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 44, 'BOSS RESET', '#fca5a5');
+        }
         const shielded = runtime.hasBossMinionsAlive(), dx = runtime.boss.x - runtime.player.x, dy = runtime.boss.y - runtime.player.y;
         const distPx = Math.hypot(dx, dy), distTiles = Math.round(distPx / runtime.TILE_SIZE);
         runtime.hudCompass.classList.remove('hidden');
@@ -245,6 +266,10 @@ export function installActions(runtime) {
             if (runtime.mpState.portalCooldown > 0) runtime.mpState.portalCooldown = Math.max(0, runtime.mpState.portalCooldown - dt);
             if (runtime.mpState.scene === 'menu') return;
             if (runtime.updateBuffs) runtime.updateBuffs(dt);
+            const expiredActive = pruneExpiredActiveBuffs(runtime.activeBuffs, Date.now());
+            if (expiredActive.length > 0 && runtime.showToast) {
+                runtime.showToast(`Buff expired: ${expiredActive.join(', ')}`);
+            }
             if (runtime.player.iFrames > 0) runtime.player.iFrames = Math.max(0, runtime.player.iFrames - dt);
             if (runtime.player.attackCooldown > 0) runtime.player.attackCooldown = Math.max(0, runtime.player.attackCooldown - dt);
             if (runtime.mineSfxCooldown > 0) runtime.mineSfxCooldown = Math.max(0, runtime.mineSfxCooldown - dt);
@@ -285,10 +310,10 @@ export function installActions(runtime) {
             }
 
             if (runtime.mpState.recallTimer > 0) {
-                runtime.mpState.recallTimer -= dt;
-                runtime.recallBar.style.width = `${Math.max(0, Math.min(1, 1 - runtime.mpState.recallTimer / runtime.mpState.recallDuration)) * 100}%`;
-                runtime.recallText.textContent = `${Math.max(0, runtime.mpState.recallTimer).toFixed(1)}s`;
-                if (runtime.mpState.recallTimer <= 0) { runtime.switchScene('town'); return; }
+                const rc = stepTownRecall(runtime, dt);
+                runtime.recallBar.style.width = `${rc.progress * 100}%`;
+                runtime.recallText.textContent = `${rc.remaining.toFixed(1)}s`;
+                if (rc.completed) { runtime.switchScene('town'); return; }
             }
 
             const target = runtime.getActiveMiningTarget(), enemyTarget = runtime.findAttackableEnemy();
@@ -309,7 +334,7 @@ export function installActions(runtime) {
                         runtime.SFX.slimeHit(); runtime.spawnParticles(ent.x, ent.y, '#34d399', 7);
                         runtime.spawnDropText(ent.x, ent.y - (enemyTarget.kind === 'boss' ? 32 : 16), `-${pick.damage}`, '#fef08a');
                         runtime.camera.shake = Math.max(runtime.camera.shake, 3);
-                        if (enemyTarget.kind === 'boss' && ent.hp > 0 && ent.nextSpawnHpPct >= 10 && (ent.hp / ent.maxHp) * 100 <= ent.nextSpawnHpPct) { ent.nextSpawnHpPct -= 10; runtime.spawnBossMinions(); }
+                        if (enemyTarget.kind === 'boss' && shouldSpawnBossMinions(ent)) { consumeBossSpawnThreshold(ent); runtime.spawnBossMinions(); }
                         if (ent.hp <= 0) {
                             if (enemyTarget.kind === 'boss') runtime.defeatBoss();
                             else {
@@ -317,6 +342,7 @@ export function installActions(runtime) {
                                 runtime.slimes.splice(runtime.slimes.indexOf(ent), 1);
                                 const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
                                 runtime.inventory.gel += gel; runtime.SFX.slimeDefeat(); runtime.spawnParticles(ent.x, ent.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
+                                recordBountyProgress(runtime, 'slime_slayer', 1, Date.now());
                                 runtime.spawnDropText(ent.x, ent.y - 10, `+${gel} Slime Gel`, '#34d399'); runtime.updateHUD();
                                 if (wasMinion && runtime.boss && !runtime.hasBossMinionsAlive()) { runtime.showToast('Boss Shield Broken!'); runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 44, 'SHIELD BROKEN!', '#fde047'); }
                             }
@@ -329,17 +355,28 @@ export function installActions(runtime) {
                     runtime.player.swingTime = 0;
                     if (runtime.mineWarnCooldown <= 0) { runtime.mineWarnCooldown = 0.65; runtime.SFX.mineReject(); runtime.spawnDropText((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, 'Pickaxe terlalu lemah!', '#f87171'); }
                 } else {
-                    const tierPenalty = (data.tier === pick.tier + 1) ? 0.4 : 1.0;
-                    const buffMult = runtime.getMiningSpeedMultiplier ? runtime.getMiningSpeedMultiplier() : ((runtime.buffs?.miningBoost?.remainingSec > 0) ? 1.5 : 1.0);
-                    runtime.player.swingTime += dt * (tierPenalty < 1 ? 10 : 14) * buffMult;
-                    runtime.tileHP[ty][tx] -= (95 * pick.speedMult * tierPenalty * buffMult) * dt;
-                    if (runtime.mineSfxCooldown <= 0) { runtime.mineSfxCooldown = tierPenalty < 1 ? 0.22 : 0.16; runtime.SFX.mineHit(); }
+                    const miningStats = getEffectiveMiningSpeed(runtime, { tileTier: data.tier, nowMs: Date.now() });
+                    runtime.player.swingTime += dt * (miningStats.tierPenalty < 1 || miningStats.broken ? 10 : 14) * miningStats.multiplier;
+                    runtime.tileHP[ty][tx] -= (95 * miningStats.effectiveDpsFactor) * dt;
+                    if (miningStats.broken && runtime.mineWarnCooldown <= 0) {
+                        runtime.mineWarnCooldown = 2.2;
+                        runtime.showToast('Pickaxe worn (0 durability)! Mining slowed — repair at Blacksmith.');
+                    }
+                    if (runtime.mineSfxCooldown <= 0) { runtime.mineSfxCooldown = (miningStats.tierPenalty < 1 || miningStats.broken) ? 0.22 : 0.16; runtime.SFX.mineHit(); }
                     if (Math.random() < dt * 14) { runtime.spawnParticles((tx + 0.5) * runtime.TILE_SIZE, (ty + 0.5) * runtime.TILE_SIZE, data.oreColor || data.topColor, 2); runtime.camera.shake = Math.max(runtime.camera.shake, 1.8); }
                     if (runtime.tileHP[ty][tx] <= 0) {
                         const cx = (tx + 0.5) * runtime.TILE_SIZE, cy = (ty + 0.5) * runtime.TILE_SIZE;
+                        const durRes = consumePickaxeDurability(runtime, runtime.player.pickaxeTier, DURABILITY_LOSS_PER_BREAK);
+                        if (durRes.justBroke) {
+                            runtime.showToast('Pickaxe durability hit 0! Slowed until repaired at Blacksmith.');
+                        }
                         if (type === runtime.TILE.DIRT || type === runtime.TILE.CLAY_WALL) { runtime.inventory.dirt++; runtime.spawnDropText(cx, cy, type === runtime.TILE.CLAY_WALL ? '+1 Clay' : '+1 Dirt', '#d6a27e'); }
                         else if (type === runtime.TILE.STONE) { runtime.inventory.stone++; runtime.spawnDropText(cx, cy, '+1 Stone', '#cbd5e1'); }
-                        else if (type === runtime.TILE.COPPER || type === runtime.TILE.GOLD || type === runtime.TILE.CRYSTAL) { runtime.inventory.ore++; runtime.spawnDropText(cx, cy, type === runtime.TILE.CRYSTAL ? '+1 Crystal Ore' : (type === runtime.TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore'), type === runtime.TILE.CRYSTAL ? '#38bdf8' : '#facc15'); }
+                        else if (type === runtime.TILE.COPPER || type === runtime.TILE.GOLD || type === runtime.TILE.CRYSTAL) {
+                            runtime.inventory.ore++;
+                            if (type === runtime.TILE.CRYSTAL) recordBountyProgress(runtime, 'crystal_ore', 1, Date.now());
+                            runtime.spawnDropText(cx, cy, type === runtime.TILE.CRYSTAL ? '+1 Crystal Ore' : (type === runtime.TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore'), type === runtime.TILE.CRYSTAL ? '#38bdf8' : '#facc15');
+                        }
                         runtime.SFX.mineBreak(); runtime.spawnParticles(cx, cy, data.oreColor || data.topColor, 14);
                         runtime.setTile(tx, ty, Math.hypot(tx - Math.floor(runtime.MAP_W / 2), ty - Math.floor(runtime.MAP_H / 2)) > runtime.BIOME2_RADIUS ? runtime.TILE.CLAY_FLOOR : runtime.TILE.FLOOR);
                         runtime.camera.shake = 4.2; runtime.updateHUD();

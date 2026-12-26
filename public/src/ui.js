@@ -1,3 +1,5 @@
+import { startTownRecall, cancelTownRecall } from './recall/recall.js';
+
 export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
     let armed = false;
     let timer = null;
@@ -177,8 +179,8 @@ export function installUi(runtime) {
     runtime.btnSceneToggle.addEventListener('click', () => {
         runtime.SFX.unlock();
         if (runtime.mpState.scene !== 'mine') return;
-        if (runtime.mpState.recallTimer > 0) { runtime.mpState.recallTimer = 0; runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall cancelled.'); }
-        else { runtime.mpState.recallTimer = runtime.mpState.recallDuration; runtime.recallHud.classList.remove('hidden'); runtime.SFX.portal(); runtime.showToast('Channeling return to Town (5s)...'); }
+        if (runtime.mpState.recallTimer > 0) { cancelTownRecall(runtime, 'manual'); runtime.recallHud.classList.add('hidden'); runtime.showToast('Recall cancelled.'); }
+        else { const dur = startTownRecall(runtime); runtime.recallHud.classList.remove('hidden'); runtime.SFX.portal(); runtime.showToast(`Channeling return to Town (${dur}s)...`); }
     });
     runtime.btnMine.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); runtime.touchMine.buttonHeld = true; }, { passive: false });
     runtime.btnMine.addEventListener('touchend', e => { e.preventDefault(); runtime.touchMine.buttonHeld = false; });

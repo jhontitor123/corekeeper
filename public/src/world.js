@@ -1,3 +1,6 @@
+import { createBossEntity, registerBossMinion, pruneBossMinions } from './combat/kingSlime.js';
+import { BOSS_CONFIG } from './config/mechanics.js';
+
 export function installWorld(runtime) {
     runtime.setTile = function(x, y, type) {
      if (x < 0 || y < 0 || x >= runtime.MAP_W || y >= runtime.MAP_H) return; runtime.map[y][x] = type; runtime.tileHP[y][x] = runtime.TILE_DATA[type].hp;
@@ -8,7 +11,7 @@ export function installWorld(runtime) {
     };
 
     runtime.hasBossMinionsAlive = function() {
-     return runtime.slimes.some(s => s.isBossMinion === true);
+        return pruneBossMinions(runtime.boss, runtime.slimes);
     };
 
     runtime.spawnBossMinions = function() {
@@ -19,11 +22,13 @@ export function installWorld(runtime) {
             const angle = (Math.PI * 2 * i) / count + Math.random() * 0.6;
             const dist = 36 + Math.random() * 18;
             const mx = runtime.boss.x + Math.cos(angle) * dist, my = runtime.boss.y + Math.sin(angle) * dist;
-            runtime.slimes.push({
-                x: mx, y: my, hp: 35, maxHp: 35, radius: 10, isBossMinion: true,
+            const minion = {
+                x: mx, y: my, hp: BOSS_CONFIG.minionHp, maxHp: BOSS_CONFIG.minionHp, radius: BOSS_CONFIG.minionRadius, isBossMinion: true,
                 wanderAngle: angle, wanderTimer: 1.0, bouncePhase: Math.random() * Math.PI * 2,
                 flashTimer: 0, knockVx: Math.cos(angle) * 140, knockVy: Math.sin(angle) * 140
-            });
+            };
+            registerBossMinion(runtime.boss, minion);
+            runtime.slimes.push(minion);
             runtime.spawnParticles(mx, my, '#6ee7b7', 8);
         }
         runtime.SFX.slimeDefeat(); runtime.spawnDropText(runtime.boss.x, runtime.boss.y - 48, 'MINIONS SPAWNED!', '#67e8f9');
@@ -101,12 +106,7 @@ export function installWorld(runtime) {
         runtime.torches.push({ x: (ax - 3.5 + 0.5) * runtime.TILE_SIZE, y: (ay + 3.5 + 0.5) * runtime.TILE_SIZE, phase: 3.1 });
         runtime.torches.push({ x: (ax + 3.5 + 0.5) * runtime.TILE_SIZE, y: (ay + 3.5 + 0.5) * runtime.TILE_SIZE, phase: 4.3 });
 
-        runtime.boss = {
-            x: (ax + 0.5) * runtime.TILE_SIZE, y: (ay + 0.5) * runtime.TILE_SIZE, hp: 500, maxHp: 500, nextSpawnHpPct: 90, radius: 28,
-            state: 'hop', stateTimer: 2.2, targetX: (ax + 0.5) * runtime.TILE_SIZE, targetY: (ay + 0.5) * runtime.TILE_SIZE,
-            startX: (ax + 0.5) * runtime.TILE_SIZE, startY: (ay + 0.5) * runtime.TILE_SIZE, jumpProgress: 0, jumpHeight: 0,
-            bouncePhase: 0, flashTimer: 0, knockVx: 0, knockVy: 0
-        };
+        runtime.boss = createBossEntity({ x: ax, y: ay }, runtime.TILE_SIZE);
 
         runtime.mpState.mineBackupPos = { x: (cx + 0.5) * runtime.TILE_SIZE, y: (cy + 2.5) * runtime.TILE_SIZE };
         if (runtime.mpState.scene === 'mine') { runtime.player.x = runtime.mpState.mineBackupPos.x; runtime.player.y = runtime.mpState.mineBackupPos.y; runtime.camera.x = runtime.player.x; runtime.camera.y = runtime.player.y; }

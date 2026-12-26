@@ -1,9 +1,17 @@
-export const PICKAXE_RECIPES = [
-    { tier: 'stone',   label: 'Stone Pickaxe',   stats: '2x Mine | 22 DMG',   cost: { stone: 5 },          costText: '5 Stone',          colorClass: 'text-stone-200' },
-    { tier: 'copper',  label: 'Copper Pickaxe',  stats: '3.5x Mine | 34 DMG', cost: { ore: 4, stone: 4 },  costText: '4 Ore, 4 Stone',   colorClass: 'text-amber-300' },
-    { tier: 'gold',    label: 'Golden Pickaxe',  stats: '5x Mine | 48 DMG',   cost: { ore: 6, stone: 6 },  costText: '6 Ore, 6 Stone',   colorClass: 'text-yellow-300' },
-    { tier: 'crystal', label: 'Crystal Pickaxe', stats: '7x Mine | 68 DMG',   cost: { ore: 10, gel: 4 },   costText: '10 Ore, 4 Gel',    colorClass: 'text-sky-300' }
-];
+import {
+    PICKAXE_SPECS,
+    CRAFTING_RECIPES,
+    TRINKET_DEFS,
+    ACTIVE_BUFF_DEFS,
+    DAILY_BOUNTY_DEFS,
+    DAILY_BOUNTY_IDS
+} from './config/mechanics.js';
+import { getPickaxeDurability } from './mining/durability.js';
+import { repairPickaxe, craftTrinket } from './crafting/repair.js';
+import { equipTrinket, unequipTrinket, activateTimedBuff, isActiveBuffValid } from './combat/trinkets.js';
+import { ensureCurrentDailyBounty, claimDailyBounty } from './sync/dailyBounty.js';
+
+export const PICKAXE_RECIPES = CRAFTING_RECIPES.pickaxes;
 
 export const BUFF_DEFS = {
     miningBoost: {
@@ -360,10 +368,67 @@ export function installTownBuildings(runtime) {
         const curTier = runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0;
 
         if (id === 'blacksmith') {
+            const dur = getPickaxeDurability(runtime, runtime.player.pickaxeTier);
+            const curSpec = PICKAXE_SPECS[runtime.player.pickaxeTier];
             const note = document.createElement('div');
             note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            note.textContent = `Current: ${runtime.PICKAXES[runtime.player.pickaxeTier].name} (${runtime.PICKAXES[runtime.player.pickaxeTier].damage} DMG) · 👑 ${runtime.inventory.crowns} Crowns`;
+            note.textContent = `Current: ${curSpec.name} (${curSpec.damage} DMG) · Durability ${dur.current}/${dur.max} · 👑 ${runtime.inventory.crowns} Crowns`;
             panelBody.appendChild(note);
+
+            const repairCostText = Object.entries(curSpec.repairCost || {}).map(([k, v]) => `${v} ${k}`).join(', ');
+            const needsRepair = dur.current < dur.max;
+            panelBody.appendChild(createActionRow({
+                title: `Repair ${curSpec.name}`,
+                sub: needsRepair ? `Restore ${dur.current} → ${dur.max} | Cost: ${repairCostText}` : 'Durability is full.',
+                badge: needsRepair ? (hasResources(runtime.inventory, curSpec.repairCost) ? 'REPAIR' : 'NEED') : 'FULL',
+                badgeClass: (needsRepair && hasResources(runtime.inventory, curSpec.repairCost) ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: !needsRepair,
+                onClick: async () => {
+                    const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                    const res = await repairPickaxe(runtime, runtime.player.pickaxeTier, { commitSave });
+                    if (res.ok) { runtime.SFX.craft(); runtime.showToast(`${curSpec.name} repaired!`); }
+                    else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${repairCostText}!`);
+                    else if (res.reason === 'conflict') runtime.showToast('Repair cancelled — cloud save newer.');
+                    runtime.updateHUD();
+                    if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
+                }
+            }));
+
+            // Trinket crafting & 2-slot equip hooks
+            const tHeader = document.createElement('div');
+            tHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            tHeader.textContent = 'Trinkets (2 Passive Slots)';
+            panelBody.appendChild(tHeader);
+            Object.values(TRINKET_DEFS).forEach(def => {
+                const owned = Boolean(runtime.ownedTrinkets?.[def.id]);
+                const slotIdx = Array.isArray(runtime.equippedTrinkets) ? runtime.equippedTrinkets.indexOf(def.id) : -1;
+                const equipped = slotIdx !== -1;
+                const badge = !owned ? (hasResources(runtime.inventory, def.cost) ? 'CRAFT' : 'NEED') : (equipped ? 'UNEQUIP' : 'EQUIP');
+                panelBody.appendChild(createActionRow({
+                    title: `${def.icon} ${def.name}`,
+                    sub: `${def.stats}${owned ? '' : ` | ${def.costText}`}`,
+                    badge,
+                    badgeClass: (equipped ? 'town-badge-owned' : ((owned || hasResources(runtime.inventory, def.cost)) ? 'town-badge-ready' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: async () => {
+                        if (!owned) {
+                            const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                            const res = await craftTrinket(runtime, def.id, { commitSave });
+                            if (res.ok) { runtime.SFX.craft(); runtime.showToast(`Crafted ${def.name}!`); }
+                            else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${def.costText}!`);
+                            else if (res.reason === 'conflict') runtime.showToast('Craft cancelled — cloud save newer.');
+                        } else if (equipped) {
+                            unequipTrinket(runtime, slotIdx);
+                            runtime.showToast(`Unequipped ${def.name}.`);
+                        } else {
+                            equipTrinket(runtime, def.id);
+                            runtime.showToast(`Equipped ${def.name}.`);
+                        }
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
+                    }
+                }));
+            });
 
             // Wood starter row
             panelBody.appendChild(createActionRow({
@@ -503,7 +568,7 @@ export function installTownBuildings(runtime) {
                 accountStatus
             ));
 
-            // Crown-based Buff Exchange
+            // Crown-based Buff Exchange (legacy + timestamp-based activeBuffs)
             const buffHeader = document.createElement('div');
             buffHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
             buffHeader.textContent = `Crown Buffs (👑 ${runtime.inventory.crowns} · Gel ${runtime.inventory.gel})`;
@@ -523,6 +588,58 @@ export function installTownBuildings(runtime) {
                     onClick: () => runtime.activateBuff(def.id)
                 }));
             });
+
+            Object.values(ACTIVE_BUFF_DEFS).forEach(def => {
+                const nowMs = Date.now();
+                const active = isActiveBuffValid(runtime, def.id, nowMs);
+                const remSec = active ? Math.max(0, (runtime.activeBuffs[def.id].expiresAt - nowMs) / 1000) : 0;
+                const canAfford = hasResources(runtime.inventory, def.cost);
+                const badge = active ? formatTimer(remSec) : (canAfford ? 'ACTIVATE' : 'NEED');
+                panelBody.appendChild(createActionRow({
+                    title: `${def.icon} ${def.label}`,
+                    sub: `${def.stats} | ${def.costText}`,
+                    badge,
+                    badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: () => {
+                        const res = activateTimedBuff(runtime, def.id, Date.now());
+                        if (res.ok) { runtime.SFX.heal(); runtime.showToast(`${def.label} active!`); }
+                        else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${def.costText}!`);
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+                    }
+                }));
+            });
+
+            // Daily Bounties (UTC dayKey rollover + atomic claim)
+            const bounty = ensureCurrentDailyBounty(runtime, Date.now());
+            const bHeader = document.createElement('div');
+            bHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            bHeader.textContent = `Daily Bounties (${bounty.dayKey})`;
+            panelBody.appendChild(bHeader);
+            for (const bId of DAILY_BOUNTY_IDS) {
+                const def = DAILY_BOUNTY_DEFS[bId];
+                const prog = bounty.progress[bId] || 0;
+                const claimed = bounty.claimed[bId] === true;
+                const complete = prog >= def.target;
+                const badge = claimed ? 'CLAIMED' : (complete ? 'CLAIM' : `${prog}/${def.target}`);
+                panelBody.appendChild(createActionRow({
+                    title: def.label,
+                    sub: `Reward: ${def.rewardText}`,
+                    badge,
+                    badgeClass: (claimed ? 'town-badge-owned' : (complete ? 'town-badge-ready' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: claimed || !complete,
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = await claimDailyBounty(runtime, bId, { nowMs: Date.now(), commitSave });
+                        if (res.ok) { runtime.SFX.victory(); runtime.showToast(`Claimed: ${def.rewardText}!`); }
+                        else if (res.reason === 'conflict') runtime.showToast('Claim cancelled — cloud save newer.');
+                        else if (res.reason === 'already_claimed') runtime.showToast('Already claimed today.');
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+                    }
+                }));
+            }
         }
     };
 

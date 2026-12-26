@@ -1,4 +1,6 @@
 import { TOWN_SPAWN } from './config.js';
+import { getDefaultPickaxeDurabilityMap, TRINKET_SLOT_COUNT } from './config/mechanics.js';
+import { createEmptyDailyBounty } from './sync/dailyBounty.js';
 
 export function createState() {
     let map = [], tileHP = [], tileSeed = [], torches = [], slimes = [], boss = null;
@@ -15,6 +17,11 @@ export function createState() {
 
     const inventory = { dirt: 0, stone: 0, ore: 0, gel: 0, torches: 4, crowns: 0 };
     const buffs = {};
+    const activeBuffs = {};
+    const pickaxeDurability = getDefaultPickaxeDurabilityMap();
+    const ownedTrinkets = {};
+    const equippedTrinkets = Array(TRINKET_SLOT_COUNT).fill(null);
+    const dailyBounty = createEmptyDailyBounty();
     const player = {
         x: TOWN_SPAWN.x, y: TOWN_SPAWN.y, radius: 11, speed: 180,
         dir: { x: 0, y: 1 }, walkTime: 0, swingTime: 0, hp: 100, maxHp: 100, baseMaxHp: 100, iFrames: 0,
@@ -24,5 +31,10 @@ export function createState() {
     const keys = {}, mouse = { screenX: 0, screenY: 0, worldX: 0, worldY: 0, tileX: 0, tileY: 0, leftDown: false };
     const joystick = { active: false, id: null, dx: 0, dy: 0, maxR: 40 };
     const touchMine = { canvasActive: false, buttonHeld: false };
-    return { map, tileHP, tileSeed, torches, slimes, boss, arenaCenter, particles, shockwaves, floatingDrops, globalTime, toastTimer, mineSfxCooldown, mineWarnCooldown, mpState, inventory, buffs, player, camera, keys, mouse, joystick, touchMine, lastTime: 0 };
+    return {
+        map, tileHP, tileSeed, torches, slimes, boss, arenaCenter, particles, shockwaves, floatingDrops,
+        globalTime, toastTimer, mineSfxCooldown, mineWarnCooldown, mpState, inventory, buffs, activeBuffs,
+        pickaxeDurability, ownedTrinkets, equippedTrinkets, dailyBounty, player, camera, keys, mouse,
+        joystick, touchMine, lastTime: 0
+    };
 }

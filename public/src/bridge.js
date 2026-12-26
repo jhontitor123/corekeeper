@@ -1,3 +1,8 @@
+import { normalizePickaxeDurability } from './mining/durability.js';
+import { normalizeTrinkets, normalizeActiveBuffs } from './combat/trinkets.js';
+import { normalizeDailyBounty } from './sync/dailyBounty.js';
+import { BOSS_CONFIG, TRINKET_SLOT_COUNT } from './config/mechanics.js';
+
 export function installBridge(runtime) {
     const ALLOWED_STATUS = { ready: 'Ready', mining: 'Mining', afk: 'AFK' };
     const BUFF_IDS = ['miningBoost', 'vitality'];
@@ -55,6 +60,11 @@ export function installBridge(runtime) {
                     hp: Math.round(runtime.player.hp), maxHp: Math.round(baseMaxHp), pickaxeTier: runtime.player.pickaxeTier
                 },
                 buffs: serializeBuffs(savedAt),
+                activeBuffs: normalizeActiveBuffs(runtime.activeBuffs, savedAt),
+                pickaxeDurability: normalizePickaxeDurability(runtime.pickaxeDurability),
+                ownedTrinkets: runtime.ownedTrinkets ? { ...runtime.ownedTrinkets } : {},
+                equippedTrinkets: Array.isArray(runtime.equippedTrinkets) ? runtime.equippedTrinkets.slice(0, TRINKET_SLOT_COUNT) : Array(TRINKET_SLOT_COUNT).fill(null),
+                dailyBounty: normalizeDailyBounty(runtime.dailyBounty, savedAt),
                 torches: runtime.torches.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), phase: Number(t.phase.toFixed(2)) })),
                 arenaCenter: { ...runtime.arenaCenter }, mapW: runtime.MAP_W, mapH: runtime.MAP_H,
                 mapData: runtime.map.map(r => r.join('')).join(''),
@@ -76,7 +86,14 @@ export function installBridge(runtime) {
                     }
                 }
                 if (data.inventory) { runtime.inventory.dirt = data.inventory.dirt || 0; runtime.inventory.stone = data.inventory.stone || 0; runtime.inventory.ore = data.inventory.ore || 0; runtime.inventory.gel = data.inventory.gel || 0; runtime.inventory.torches = data.inventory.torches ?? 4; runtime.inventory.crowns = data.inventory.crowns || 0; }
-                runtime.buffs = deserializeBuffs(data.buffs, Date.now());
+                const nowMs = Date.now();
+                runtime.buffs = deserializeBuffs(data.buffs, nowMs);
+                runtime.activeBuffs = normalizeActiveBuffs(data.activeBuffs, nowMs);
+                runtime.pickaxeDurability = normalizePickaxeDurability(data.pickaxeDurability);
+                const trinkets = normalizeTrinkets(data.ownedTrinkets, data.equippedTrinkets);
+                runtime.ownedTrinkets = trinkets.ownedTrinkets;
+                runtime.equippedTrinkets = trinkets.equippedTrinkets;
+                runtime.dailyBounty = normalizeDailyBounty(data.dailyBounty, nowMs);
                 const finiteOr = (val, fallback) => {
                     if (val === null || val === undefined || val === '') return fallback;
                     const n = Number(val);
@@ -108,12 +125,14 @@ export function installBridge(runtime) {
                 const bossY = finiteOr(data.boss?.y, arenaFallbackY);
                 runtime.boss = (data.boss && data.boss.alive) ? {
                     x: bossX, y: bossY,
-                    hp: finiteOr(data.boss.hp, 500),
-                    maxHp: finiteOr(data.boss.maxHp, 500) > 0 ? finiteOr(data.boss.maxHp, 500) : 500,
-                    nextSpawnHpPct: finiteOr(data.boss.nextSpawnHpPct, 90), radius: 28,
+                    homeX: arenaFallbackX, homeY: arenaFallbackY,
+                    hp: finiteOr(data.boss.hp, BOSS_CONFIG.maxHp),
+                    maxHp: finiteOr(data.boss.maxHp, BOSS_CONFIG.maxHp) > 0 ? finiteOr(data.boss.maxHp, BOSS_CONFIG.maxHp) : BOSS_CONFIG.maxHp,
+                    nextSpawnHpPct: finiteOr(data.boss.nextSpawnHpPct, BOSS_CONFIG.initialNextSpawnHpPct), radius: BOSS_CONFIG.radius,
                     state: 'hop', stateTimer: 2.2, targetX: bossX, targetY: bossY,
                     startX: bossX, startY: bossY,
-                    jumpProgress: 0, jumpHeight: 0, bouncePhase: 0, flashTimer: 0, knockVx: 0, knockVy: 0
+                    jumpProgress: 0, jumpHeight: 0, bouncePhase: 0, flashTimer: 0, knockVx: 0, knockVy: 0,
+                    activeMinionIds: [], shieldActive: false, shieldLocked: false, leashTimer: 0
                 } : null;
                 runtime.updateHUD(); return true;
             } catch (err) { console.error('Apply save error:', err); return false; }
