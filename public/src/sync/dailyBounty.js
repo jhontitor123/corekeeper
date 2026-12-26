@@ -4,8 +4,7 @@ import {
     getUTCDateKey,
     grantResources
 } from '../config/mechanics.js';
-
-let claimInFlight = false;
+import { runEconomyTx } from './txGuard.js';
 
 export function createEmptyDailyBounty(dayKey = getUTCDateKey()) {
     const progress = {};
@@ -47,7 +46,8 @@ export function recordBountyProgress(state, bountyId, delta = 1, nowMs = Date.no
     if (!def) return null;
     const bounty = ensureCurrentDailyBounty(state, nowMs);
     const prev = bounty.progress[bountyId] || 0;
-    const next = Math.max(0, Math.min(def.target, prev + Math.max(0, Math.floor(delta))));
+    const safeDelta = Number.isFinite(Number(delta)) ? Math.max(0, Math.floor(Number(delta))) : 0;
+    const next = Math.max(0, Math.min(def.target, prev + safeDelta));
     bounty.progress[bountyId] = next;
     return {
         bountyId,
@@ -61,46 +61,23 @@ export function recordBountyProgress(state, bountyId, delta = 1, nowMs = Date.no
 }
 
 /**
- * Atomic bounty reward claim with conflict-guard rollback (prevents double-claim).
+ * Atomic bounty reward claim using the unified economy mutex + rollback guard (prevents double-claim & cross-action races).
  */
-export async function claimDailyBounty(state, bountyId, { nowMs = Date.now(), commitSave } = {}) {
-    if (claimInFlight) return { ok: false, reason: 'busy' };
+export async function claimDailyBounty(state, bountyId, { nowMs = Date.now(), commitSave, expectedRevision, revision } = {}) {
     const def = DAILY_BOUNTY_DEFS[bountyId];
     if (!def) return { ok: false, reason: 'invalid_bounty' };
 
-    const bounty = ensureCurrentDailyBounty(state, nowMs);
-    if (bounty.claimed[bountyId] === true) {
-        return { ok: false, reason: 'already_claimed' };
-    }
-    if ((bounty.progress[bountyId] || 0) < def.target) {
-        return { ok: false, reason: 'incomplete', progress: bounty.progress[bountyId] || 0, target: def.target };
-    }
-
-    claimInFlight = true;
-    const invSnapshot = { ...state.inventory };
-    const bountySnapshot = {
-        dayKey: bounty.dayKey,
-        progress: { ...bounty.progress },
-        claimed: { ...bounty.claimed }
-    };
-    try {
-        bounty.claimed[bountyId] = true;
-        grantResources(state.inventory, def.reward);
-
-        if (typeof commitSave === 'function') {
-            const saved = await commitSave();
-            if (!saved) {
-                state.inventory = invSnapshot;
-                state.dailyBounty = bountySnapshot;
-                return { ok: false, reason: 'conflict' };
-            }
+    return runEconomyTx(state, (s) => {
+        const bounty = ensureCurrentDailyBounty(s, nowMs);
+        if (bounty.claimed[bountyId] === true) {
+            return { ok: false, reason: 'already_claimed' };
         }
+        if ((bounty.progress[bountyId] || 0) < def.target) {
+            return { ok: false, reason: 'incomplete', progress: bounty.progress[bountyId] || 0, target: def.target };
+        }
+
+        bounty.claimed[bountyId] = true;
+        grantResources(s.inventory, def.reward);
         return { ok: true, bountyId, dayKey: bounty.dayKey, reward: { ...def.reward } };
-    } catch (err) {
-        state.inventory = invSnapshot;
-        state.dailyBounty = bountySnapshot;
-        return { ok: false, reason: 'conflict', error: err };
-    } finally {
-        claimInFlight = false;
-    }
+    }, { commitSave, expectedRevision, revision });
 }

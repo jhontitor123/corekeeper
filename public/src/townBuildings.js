@@ -6,6 +6,7 @@ import {
     CRAFTING_RECIPES,
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
+    ROYAL_OFFERING_DEFS,
     DAILY_BOUNTY_DEFS,
     DAILY_BOUNTY_IDS,
     BLACKSMITH_STATION,
@@ -13,7 +14,7 @@ import {
 } from './config/mechanics.js';
 import { getPickaxeDurability } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
-import { equipTrinket, unequipTrinket, activateTimedBuff, isActiveBuffValid } from './combat/trinkets.js';
+import { equipTrinket, unequipTrinket, activateTimedBuff, performRoyalOffering, isActiveBuffValid } from './combat/trinkets.js';
 import { ensureCurrentDailyBounty, claimDailyBounty } from './sync/dailyBounty.js';
 
 export const PICKAXE_RECIPES = CRAFTING_RECIPES.pickaxes;
@@ -465,18 +466,21 @@ export function installTownBuildings(runtime) {
                     badgeClass: (equipped ? 'town-badge-owned' : ((owned || hasResources(runtime.inventory, def.cost)) ? 'town-badge-ready' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
                     onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
                         if (!owned) {
-                            const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
                             const res = await craftTrinket(runtime, def.id, { commitSave });
                             if (res.ok) { runtime.SFX.craft(); runtime.showToast(`Crafted ${def.name}!`); }
                             else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${def.costText}!`);
                             else if (res.reason === 'conflict') runtime.showToast('Craft cancelled — cloud save newer.');
+                            else if (res.reason === 'busy') runtime.showToast('Another transaction is in progress.');
                         } else if (equipped) {
-                            unequipTrinket(runtime, slotIdx);
-                            runtime.showToast(`Unequipped ${def.name}.`);
+                            const res = await unequipTrinket(runtime, slotIdx, { commitSave });
+                            if (res?.ok) runtime.showToast(`Unequipped ${def.name}.`);
+                            else if (res?.reason === 'conflict') runtime.showToast('Unequip cancelled — cloud save newer.');
                         } else {
-                            equipTrinket(runtime, def.id);
-                            runtime.showToast(`Equipped ${def.name}.`);
+                            const res = await equipTrinket(runtime, def.id, -1, { commitSave });
+                            if (res?.ok) runtime.showToast(`Equipped ${def.name}.`);
+                            else if (res?.reason === 'conflict') runtime.showToast('Equip cancelled — cloud save newer.');
                         }
                         runtime.updateHUD();
                         if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
@@ -655,10 +659,40 @@ export function installTownBuildings(runtime) {
                     badge,
                     badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
-                    onClick: () => {
-                        const res = activateTimedBuff(runtime, def.id, Date.now());
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = await activateTimedBuff(runtime, def.id, Date.now(), { commitSave });
                         if (res.ok) { runtime.SFX.heal(); runtime.showToast(`${def.label} active!`); }
                         else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${def.costText}!`);
+                        else if (res.reason === 'conflict') runtime.showToast('Activation cancelled — cloud save newer.');
+                        else if (res.reason === 'busy') runtime.showToast('Another transaction is in progress.');
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+                    }
+                }));
+            });
+
+            // Repeatable Royal Offerings (late-game boss-drop sink)
+            const offerHeader = document.createElement('div');
+            offerHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            offerHeader.textContent = 'Royal Offerings (Endgame Sink)';
+            panelBody.appendChild(offerHeader);
+
+            Object.values(ROYAL_OFFERING_DEFS).forEach(offering => {
+                const canAfford = hasResources(runtime.inventory, offering.cost);
+                panelBody.appendChild(createActionRow({
+                    title: `${offering.icon} ${offering.name}`,
+                    sub: `${offering.stats} | ${offering.costText}`,
+                    badge: canAfford ? 'OFFER' : 'NEED',
+                    badgeClass: (canAfford ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = await performRoyalOffering(runtime, offering.id, { nowMs: Date.now(), commitSave });
+                        if (res.ok) { runtime.SFX.heal(); runtime.showToast(`${offering.name} granted!`); }
+                        else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${offering.costText}!`);
+                        else if (res.reason === 'conflict') runtime.showToast('Offering cancelled — cloud save newer.');
+                        else if (res.reason === 'busy') runtime.showToast('Another transaction is in progress.');
                         runtime.updateHUD();
                         if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
                     }

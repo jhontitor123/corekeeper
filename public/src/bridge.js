@@ -52,19 +52,21 @@ export function installBridge(runtime) {
             const savedAt = Number.isFinite(meta?.savedAt) ? Math.round(meta.savedAt) : Date.now();
             const uid = (typeof meta?.uid === 'string' && meta.uid) ? meta.uid : (runtime.mpState.uid || null);
             const baseMaxHp = Number.isFinite(runtime.player.baseMaxHp) && runtime.player.baseMaxHp > 0 ? runtime.player.baseMaxHp : 100;
+            const safeTier = runtime.PICKAXES?.[runtime.player.pickaxeTier] ? runtime.player.pickaxeTier : 'wood';
+            const normTrinkets = normalizeTrinkets(runtime.ownedTrinkets, runtime.equippedTrinkets);
             return {
                 version: 2, savedAt, uid, inventory: { ...runtime.inventory },
                 player: {
                     x: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.x : (runtime.mpState.mineBackupPos?.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE)),
                     y: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.y : (runtime.mpState.mineBackupPos?.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE)),
-                    hp: Math.round(runtime.player.hp), maxHp: Math.round(baseMaxHp), pickaxeTier: runtime.player.pickaxeTier
+                    hp: Math.round(runtime.player.hp), maxHp: Math.round(baseMaxHp), pickaxeTier: safeTier
                 },
                 buffs: serializeBuffs(savedAt),
                 activeBuffs: normalizeActiveBuffs(runtime.activeBuffs, savedAt),
                 pickaxeTemper: normalizePickaxeTemper(runtime.pickaxeTemper),
                 pickaxeDurability: normalizePickaxeDurability(runtime.pickaxeDurability, runtime.pickaxeTemper),
-                ownedTrinkets: runtime.ownedTrinkets ? { ...runtime.ownedTrinkets } : {},
-                equippedTrinkets: Array.isArray(runtime.equippedTrinkets) ? runtime.equippedTrinkets.slice(0, TRINKET_SLOT_COUNT) : Array(TRINKET_SLOT_COUNT).fill(null),
+                ownedTrinkets: normTrinkets.ownedTrinkets,
+                equippedTrinkets: normTrinkets.equippedTrinkets,
                 dailyBounty: normalizeDailyBounty(runtime.dailyBounty, savedAt),
                 torches: runtime.torches.map(t => ({ x: Math.round(t.x), y: Math.round(t.y), phase: Number(t.phase.toFixed(2)) })),
                 arenaCenter: { ...runtime.arenaCenter }, mapW: runtime.MAP_W, mapH: runtime.MAP_H,
@@ -86,7 +88,19 @@ export function installBridge(runtime) {
                         runtime.tileSeed[y][x] = (parsedSeed && parsedSeed[y] && typeof parsedSeed[y][x] === 'number') ? parsedSeed[y][x] / 100 : Math.random();
                     }
                 }
-                if (data.inventory) { runtime.inventory.dirt = data.inventory.dirt || 0; runtime.inventory.stone = data.inventory.stone || 0; runtime.inventory.ore = data.inventory.ore || 0; runtime.inventory.gel = data.inventory.gel || 0; runtime.inventory.torches = data.inventory.torches ?? 4; runtime.inventory.crowns = data.inventory.crowns || 0; }
+                const safeInvInt = (val, fallback = 0) => {
+                    if (typeof val === 'boolean' || val === null || val === undefined || val === '' || Array.isArray(val)) return fallback;
+                    const n = Number(val);
+                    return (Number.isFinite(n) && n >= 0) ? Math.floor(n) : fallback;
+                };
+                if (data.inventory && typeof data.inventory === 'object' && !Array.isArray(data.inventory)) {
+                    runtime.inventory.dirt = safeInvInt(data.inventory.dirt, 0);
+                    runtime.inventory.stone = safeInvInt(data.inventory.stone, 0);
+                    runtime.inventory.ore = safeInvInt(data.inventory.ore, 0);
+                    runtime.inventory.gel = safeInvInt(data.inventory.gel, 0);
+                    runtime.inventory.torches = safeInvInt(data.inventory.torches, 4);
+                    runtime.inventory.crowns = safeInvInt(data.inventory.crowns, 0);
+                }
                 const nowMs = Date.now();
                 runtime.buffs = deserializeBuffs(data.buffs, nowMs);
                 runtime.activeBuffs = normalizeActiveBuffs(data.activeBuffs, nowMs);
@@ -118,19 +132,31 @@ export function installBridge(runtime) {
                 } else if (runtime.syncBuffEffects) {
                     runtime.syncBuffEffects();
                 }
-                runtime.torches = Array.isArray(data.torches) ? data.torches : [];
-                if (data.arenaCenter) runtime.arenaCenter = { ...data.arenaCenter };
+                runtime.torches = Array.isArray(data.torches)
+                    ? data.torches.filter(t => t && typeof t === 'object' && Number.isFinite(Number(t.x)) && Number.isFinite(Number(t.y)))
+                        .map(t => ({ x: Math.round(Number(t.x)), y: Math.round(Number(t.y)), phase: Number.isFinite(Number(t.phase)) ? Number(t.phase) : 0 }))
+                    : [];
+                if (data.arenaCenter && typeof data.arenaCenter === 'object' && !Array.isArray(data.arenaCenter)) {
+                    runtime.arenaCenter = {
+                        x: finiteOr(data.arenaCenter.x, runtime.arenaCenter.x),
+                        y: finiteOr(data.arenaCenter.y, runtime.arenaCenter.y)
+                    };
+                }
                 runtime.particles = []; runtime.shockwaves = []; runtime.floatingDrops = []; runtime.slimes = [];
                 const arenaFallbackX = (runtime.arenaCenter.x + 0.5) * runtime.TILE_SIZE;
                 const arenaFallbackY = (runtime.arenaCenter.y + 0.5) * runtime.TILE_SIZE;
                 const bossX = finiteOr(data.boss?.x, arenaFallbackX);
                 const bossY = finiteOr(data.boss?.y, arenaFallbackY);
+                const rawBossMaxHp = finiteOr(data.boss?.maxHp, BOSS_CONFIG.maxHp);
+                const safeBossMaxHp = rawBossMaxHp > 0 ? rawBossMaxHp : BOSS_CONFIG.maxHp;
+                const safeBossHp = Math.max(1, Math.min(safeBossMaxHp, finiteOr(data.boss?.hp, safeBossMaxHp)));
+                const safeSpawnPct = Math.max(0, Math.min(BOSS_CONFIG.initialNextSpawnHpPct, finiteOr(data.boss?.nextSpawnHpPct, BOSS_CONFIG.initialNextSpawnHpPct)));
                 runtime.boss = (data.boss && data.boss.alive) ? {
                     x: bossX, y: bossY,
                     homeX: arenaFallbackX, homeY: arenaFallbackY,
-                    hp: finiteOr(data.boss.hp, BOSS_CONFIG.maxHp),
-                    maxHp: finiteOr(data.boss.maxHp, BOSS_CONFIG.maxHp) > 0 ? finiteOr(data.boss.maxHp, BOSS_CONFIG.maxHp) : BOSS_CONFIG.maxHp,
-                    nextSpawnHpPct: finiteOr(data.boss.nextSpawnHpPct, BOSS_CONFIG.initialNextSpawnHpPct), radius: BOSS_CONFIG.radius,
+                    hp: safeBossHp,
+                    maxHp: safeBossMaxHp,
+                    nextSpawnHpPct: safeSpawnPct, radius: BOSS_CONFIG.radius,
                     state: 'hop', stateTimer: 2.2, targetX: bossX, targetY: bossY,
                     startX: bossX, startY: bossY,
                     jumpProgress: 0, jumpHeight: 0, bouncePhase: 0, flashTimer: 0, knockVx: 0, knockVy: 0,

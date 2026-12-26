@@ -80,6 +80,43 @@ export const TRINKET_DEFS = {
         recallDurationSec: 3.0,
         cost: { ore: 3, crowns: 1 },
         costText: '3 Ore, 1 Crown'
+    },
+    slime_crown_signet: {
+        id: 'slime_crown_signet',
+        name: 'Crown Signet',
+        shortLabel: 'Crown Signet',
+        icon: '👑',
+        stats: '+15% Mining Speed & -20% Slime DMG',
+        miningSpeedBonus: 0.15,
+        slimeDamageReduction: 0.2,
+        cost: { crowns: 3, gel: 16, ore: 12 },
+        costText: '3 Crowns, 16 Gel, 12 Ore'
+    }
+};
+
+export const MAX_TOTAL_DAMAGE_REDUCTION = 0.6;
+
+// Repeatable late-game boss-drop/resource sink using real inventory keys (crowns, gel, ore).
+export const ROYAL_OFFERING_DEFS = {
+    royal_ward: {
+        id: 'royal_ward',
+        name: 'Royal Ward Elixir',
+        icon: '🧪',
+        buffId: 'slime_guard',
+        durationSec: 300,
+        stats: 'Grants Slime Guard (5:00)',
+        cost: { crowns: 2, gel: 10, ore: 6 },
+        costText: '2 Crowns, 10 Gel, 6 Ore'
+    },
+    gilded_frenzy: {
+        id: 'gilded_frenzy',
+        name: 'Gilded Frenzy Offering',
+        icon: '✨',
+        buffId: 'mining_frenzy',
+        durationSec: 300,
+        stats: 'Grants Mining Frenzy (5:00)',
+        cost: { crowns: 2, ore: 8, gel: 6 },
+        costText: '2 Crowns, 8 Ore, 6 Gel'
     }
 };
 
@@ -135,6 +172,7 @@ export const STATION_REQUIREMENTS = {
     craftTrinket: 'blacksmith',
     equipTrinket: 'blacksmith',
     unequipTrinket: 'blacksmith',
+    performRoyalOffering: 'guild',
     craftTorch: 'field',
     craftHealGel: 'field'
 };
@@ -233,6 +271,7 @@ export function grantResources(inv, reward) {
 }
 
 export function normalizeTemperLevel(val) {
+    if (typeof val === 'boolean' || val === null || val === undefined || val === '' || Array.isArray(val)) return 0;
     const n = Number(val);
     if (!Number.isFinite(n)) return 0;
     return Math.max(0, Math.min(MAX_TEMPER_LEVEL, Math.floor(n)));

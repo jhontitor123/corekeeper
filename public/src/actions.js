@@ -186,20 +186,20 @@ export function installActions(runtime) {
         return craftTrinket(runtime, trinketId, opts);
     };
 
-    runtime.tryEquipTrinket = function(trinketId, slotIndex = -1) {
+    runtime.tryEquipTrinket = function(trinketId, slotIndex = -1, opts = undefined) {
         if (!canUseBlacksmith(runtime)) {
             runtime.showToast?.(BLACKSMITH_STATION.message);
             return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
         }
-        return equipTrinket(runtime, trinketId, slotIndex);
+        return equipTrinket(runtime, trinketId, slotIndex, opts);
     };
 
-    runtime.tryUnequipTrinket = function(slotIndex) {
+    runtime.tryUnequipTrinket = function(slotIndex, opts = undefined) {
         if (!canUseBlacksmith(runtime)) {
             runtime.showToast?.(BLACKSMITH_STATION.message);
             return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
         }
-        return unequipTrinket(runtime, slotIndex);
+        return unequipTrinket(runtime, slotIndex, opts);
     };
 
     runtime.tryAscendPickaxe = async function(targetTier, opts = {}) {

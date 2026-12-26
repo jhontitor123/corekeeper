@@ -2,12 +2,15 @@ import {
     TRINKET_SLOT_COUNT,
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
+    ROYAL_OFFERING_DEFS,
     MAX_ACTIVE_BUFF_DURATION_MS,
+    MAX_TOTAL_DAMAGE_REDUCTION,
     BLACKSMITH_STATION,
     canUseBlacksmith,
     hasResources,
     spendResources
 } from '../config/mechanics.js';
+import { isTxLocked, runEconomyTx } from '../sync/txGuard.js';
 
 export function normalizeTrinkets(rawOwned, rawEquipped) {
     const ownedTrinkets = {};
@@ -20,10 +23,11 @@ export function normalizeTrinkets(rawOwned, rawEquipped) {
     const equippedTrinkets = Array(TRINKET_SLOT_COUNT).fill(null);
     if (Array.isArray(rawEquipped)) {
         const seen = new Set();
-        for (let i = 0; i < Math.min(TRINKET_SLOT_COUNT, rawEquipped.length); i++) {
+        let slot = 0;
+        for (let i = 0; i < rawEquipped.length && slot < TRINKET_SLOT_COUNT; i++) {
             const id = rawEquipped[i];
-            if (typeof id === 'string' && TRINKET_DEFS[id] && ownedTrinkets[id] && !seen.has(id)) {
-                equippedTrinkets[i] = id;
+            if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(TRINKET_DEFS, id) && ownedTrinkets[id] && !seen.has(id)) {
+                equippedTrinkets[slot++] = id;
                 seen.add(id);
             }
         }
@@ -31,10 +35,7 @@ export function normalizeTrinkets(rawOwned, rawEquipped) {
     return { ownedTrinkets, equippedTrinkets };
 }
 
-export function equipTrinket(state, trinketId, slotIndex = -1) {
-    if (!canUseBlacksmith(state)) {
-        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
-    }
+function applyEquipTrinket(state, trinketId, slotIndex = -1) {
     const norm = normalizeTrinkets(state.ownedTrinkets, state.equippedTrinkets);
     state.ownedTrinkets = norm.ownedTrinkets;
     state.equippedTrinkets = norm.equippedTrinkets;
@@ -55,18 +56,37 @@ export function equipTrinket(state, trinketId, slotIndex = -1) {
     return { ok: true, slotIndex: targetSlot, equippedTrinkets: [...state.equippedTrinkets] };
 }
 
-export function unequipTrinket(state, slotIndex) {
+export function equipTrinket(state, trinketId, slotIndex = -1, opts = undefined) {
     if (!canUseBlacksmith(state)) {
         return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
     }
-    if (!Array.isArray(state.equippedTrinkets)) {
-        state.equippedTrinkets = Array(TRINKET_SLOT_COUNT).fill(null);
+    if (typeof opts?.commitSave === 'function') {
+        return runEconomyTx(state, (s) => applyEquipTrinket(s, trinketId, slotIndex), opts);
     }
+    if (isTxLocked()) return { ok: false, reason: 'busy' };
+    return applyEquipTrinket(state, trinketId, slotIndex);
+}
+
+function applyUnequipTrinket(state, slotIndex) {
+    const norm = normalizeTrinkets(state.ownedTrinkets, state.equippedTrinkets);
+    state.ownedTrinkets = norm.ownedTrinkets;
+    state.equippedTrinkets = norm.equippedTrinkets;
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= TRINKET_SLOT_COUNT) {
         return { ok: false, reason: 'invalid_slot' };
     }
     state.equippedTrinkets[slotIndex] = null;
     return { ok: true, equippedTrinkets: [...state.equippedTrinkets] };
+}
+
+export function unequipTrinket(state, slotIndex, opts = undefined) {
+    if (!canUseBlacksmith(state)) {
+        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+    }
+    if (typeof opts?.commitSave === 'function') {
+        return runEconomyTx(state, (s) => applyUnequipTrinket(s, slotIndex), opts);
+    }
+    if (isTxLocked()) return { ok: false, reason: 'busy' };
+    return applyUnequipTrinket(state, slotIndex);
 }
 
 export function isTrinketEquipped(equippedTrinkets, trinketId) {
@@ -83,8 +103,23 @@ export function getTrinketMiningSpeedBonus(equippedTrinkets) {
     return bonus;
 }
 
+export function getTrinketDamageReduction(equippedTrinkets) {
+    if (!Array.isArray(equippedTrinkets)) return 0;
+    let total = 0;
+    const seen = new Set();
+    for (const id of equippedTrinkets) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const def = TRINKET_DEFS[id];
+        if (Number.isFinite(def?.slimeDamageReduction) && def.slimeDamageReduction > 0) {
+            total += def.slimeDamageReduction;
+        }
+    }
+    return Math.min(MAX_TOTAL_DAMAGE_REDUCTION, total);
+}
+
 /**
- * Timestamp-based activeBuffs normalization & expiry pruning (immune to stale saves).
+ * Timestamp-based activeBuffs normalization & expiry pruning (immune to stale/corrupt saves).
  */
 export function normalizeActiveBuffs(raw, nowMs = Date.now()) {
     const out = {};
@@ -92,7 +127,7 @@ export function normalizeActiveBuffs(raw, nowMs = Date.now()) {
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
     for (const id of Object.keys(ACTIVE_BUFF_DEFS)) {
         const entry = raw[id];
-        if (!entry || typeof entry !== 'object') continue;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const exp = Number(entry.expiresAt);
         if (!Number.isFinite(exp) || exp <= now) continue;
         const clampedExp = Math.min(now + MAX_ACTIVE_BUFF_DURATION_MS, Math.round(exp));
@@ -120,17 +155,55 @@ export function isActiveBuffValid(state, buffId, nowMs = Date.now()) {
     return Number.isFinite(exp) && exp > nowMs;
 }
 
-export function activateTimedBuff(state, buffId, nowMs = Date.now()) {
+function applyActivateTimedBuff(state, buffId, nowMs = Date.now()) {
     const def = ACTIVE_BUFF_DEFS[buffId];
     if (!def) return { ok: false, reason: 'invalid_buff' };
     if (!hasResources(state.inventory, def.cost)) {
         return { ok: false, reason: 'insufficient_resources', cost: { ...def.cost } };
     }
-    if (!state.activeBuffs || typeof state.activeBuffs !== 'object') state.activeBuffs = {};
+    if (!state.activeBuffs || typeof state.activeBuffs !== 'object' || Array.isArray(state.activeBuffs)) state.activeBuffs = {};
     spendResources(state.inventory, def.cost);
-    const expiresAt = Math.round(nowMs + def.durationSec * 1000);
+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const expiresAt = Math.min(now + MAX_ACTIVE_BUFF_DURATION_MS, Math.round(now + def.durationSec * 1000));
     state.activeBuffs[buffId] = { expiresAt };
     return { ok: true, buffId, expiresAt };
+}
+
+export function activateTimedBuff(state, buffId, nowMs = Date.now(), opts = undefined) {
+    if (typeof opts?.commitSave === 'function') {
+        return runEconomyTx(state, (s) => applyActivateTimedBuff(s, buffId, nowMs), opts);
+    }
+    if (isTxLocked()) return { ok: false, reason: 'busy' };
+    return applyActivateTimedBuff(state, buffId, nowMs);
+}
+
+/**
+ * Repeatable endgame resource/boss-drop sink granting a timed buff via activeBuffs.
+ * Protected by the unified economy mutex and full rollback on commitSave failure/conflict.
+ */
+export async function performRoyalOffering(state, offeringId, { nowMs = Date.now(), commitSave, expectedRevision, revision } = {}) {
+    const offering = ROYAL_OFFERING_DEFS[offeringId];
+    if (!offering) return { ok: false, reason: 'invalid_offering' };
+    const buffDef = ACTIVE_BUFF_DEFS[offering.buffId];
+    if (!buffDef) return { ok: false, reason: 'invalid_buff' };
+
+    return runEconomyTx(state, (s) => {
+        if (!hasResources(s.inventory, offering.cost)) {
+            return { ok: false, reason: 'insufficient_resources', cost: { ...offering.cost } };
+        }
+        const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+        s.activeBuffs = normalizeActiveBuffs(s.activeBuffs, now);
+        spendResources(s.inventory, offering.cost);
+        const expiresAt = Math.min(now + MAX_ACTIVE_BUFF_DURATION_MS, Math.round(now + offering.durationSec * 1000));
+        s.activeBuffs[offering.buffId] = { expiresAt };
+        return {
+            ok: true,
+            offeringId,
+            buffId: offering.buffId,
+            expiresAt,
+            cost: { ...offering.cost }
+        };
+    }, { commitSave, expectedRevision, revision });
 }
 
 export function getActiveBuffMiningSpeedMult(state, nowMs = Date.now()) {
@@ -146,20 +219,24 @@ export function getActiveBuffMiningSpeedMult(state, nowMs = Date.now()) {
 }
 
 /**
- * Centralized incoming damage & i-frames calculation applying `slime_guard`.
+ * Centralized incoming damage & i-frames calculation applying `slime_guard`
+ * and equipped trinket `slimeDamageReduction` (capped by MAX_TOTAL_DAMAGE_REDUCTION).
  */
 export function calculateIncomingDamage(baseAmount, state, nowMs = Date.now(), baseIFramesSec = 0.85) {
-    const raw = Math.max(0, Number(baseAmount) || 0);
+    const raw = Math.max(0, Number.isFinite(Number(baseAmount)) ? Number(baseAmount) : 0);
     const guardActive = isActiveBuffValid(state, 'slime_guard', nowMs);
-    if (!guardActive) {
-        return { damage: Math.round(raw), iFrames: baseIFramesSec, reducedBy: 0, guardActive: false };
+    const guardDef = ACTIVE_BUFF_DEFS.slime_guard;
+    const trinketDR = getTrinketDamageReduction(state?.equippedTrinkets);
+    const totalDR = Math.min(MAX_TOTAL_DAMAGE_REDUCTION, (guardActive ? guardDef.damageReduction : 0) + trinketDR);
+    if (totalDR <= 0 && !guardActive) {
+        return { damage: Math.round(raw), iFrames: baseIFramesSec, reducedBy: 0, guardActive: false, trinketDR: 0 };
     }
-    const def = ACTIVE_BUFF_DEFS.slime_guard;
-    const damage = Math.max(1, Math.round(raw * (1 - def.damageReduction)));
+    const damage = raw <= 0 ? 0 : Math.max(1, Math.round(raw * (1 - totalDR)));
     return {
         damage,
-        iFrames: baseIFramesSec + def.extraIFramesSec,
+        iFrames: baseIFramesSec + (guardActive ? guardDef.extraIFramesSec : 0),
         reducedBy: Math.max(0, Math.round(raw) - damage),
-        guardActive: true
+        guardActive,
+        trinketDR
     };
 }

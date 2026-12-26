@@ -8,55 +8,40 @@ import {
 } from '../config/mechanics.js';
 import { normalizePickaxeDurability, getPickaxeMaxDurability } from '../mining/durability.js';
 import { normalizeTrinkets } from '../combat/trinkets.js';
-
-let repairInFlight = false;
-let trinketCraftInFlight = false;
+import { runEconomyTx } from '../sync/txGuard.js';
 
 /**
  * Atomically repairs the given pickaxe tier using config repairCost.
- * Commits through commitSave (RTDB/Firestore conflict guard) and rolls back cleanly
- * on conflict or insufficient resources so zero double-spend can occur.
+ * Commits through the unified economy mutex + commitSave guard and rolls back cleanly
+ * on conflict, error, or insufficient resources so zero double-spend can occur.
  */
-export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 'wood', { commitSave } = {}) {
+export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 'wood', { commitSave, expectedRevision, revision } = {}) {
     if (!canUseBlacksmith(state)) {
         return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
     }
-    if (repairInFlight) return { ok: false, reason: 'busy' };
     const safeTier = PICKAXE_SPECS[tier] ? tier : null;
     if (!safeTier) return { ok: false, reason: 'invalid_tier' };
 
-    if (!state.pickaxeDurability || typeof state.pickaxeDurability !== 'object') {
-        state.pickaxeDurability = normalizePickaxeDurability(null);
-    }
+    return runEconomyTx(state, (s) => {
+        if (!s.pickaxeDurability || typeof s.pickaxeDurability !== 'object') {
+            s.pickaxeDurability = normalizePickaxeDurability(null, s.pickaxeTemper);
+        }
 
-    const spec = PICKAXE_SPECS[safeTier];
-    const effMax = getPickaxeMaxDurability(state, safeTier);
-    const currentEntry = state.pickaxeDurability[safeTier] || { durability: effMax, maxDurability: effMax };
-    if (currentEntry.durability >= effMax) {
-        return { ok: false, reason: 'already_full', durability: currentEntry.durability, maxDurability: effMax };
-    }
-    if (!hasResources(state.inventory, spec.repairCost)) {
-        return { ok: false, reason: 'insufficient_resources', cost: { ...spec.repairCost } };
-    }
+        const spec = PICKAXE_SPECS[safeTier];
+        const effMax = getPickaxeMaxDurability(s, safeTier);
+        const currentEntry = s.pickaxeDurability[safeTier] || { durability: effMax, maxDurability: effMax };
+        if (currentEntry.durability >= effMax) {
+            return { ok: false, reason: 'already_full', durability: currentEntry.durability, maxDurability: effMax };
+        }
+        if (!hasResources(s.inventory, spec.repairCost)) {
+            return { ok: false, reason: 'insufficient_resources', cost: { ...spec.repairCost } };
+        }
 
-    repairInFlight = true;
-    const invSnapshot = { ...state.inventory };
-    const durSnapshot = { ...currentEntry };
-    try {
-        spendResources(state.inventory, spec.repairCost);
-        state.pickaxeDurability[safeTier] = {
+        spendResources(s.inventory, spec.repairCost);
+        s.pickaxeDurability[safeTier] = {
             durability: effMax,
             maxDurability: effMax
         };
-
-        if (typeof commitSave === 'function') {
-            const saved = await commitSave();
-            if (!saved) {
-                state.inventory = invSnapshot;
-                state.pickaxeDurability[safeTier] = durSnapshot;
-                return { ok: false, reason: 'conflict' };
-            }
-        }
         return {
             ok: true,
             tier: safeTier,
@@ -64,57 +49,33 @@ export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 
             maxDurability: effMax,
             cost: { ...spec.repairCost }
         };
-    } catch (err) {
-        state.inventory = invSnapshot;
-        state.pickaxeDurability[safeTier] = durSnapshot;
-        return { ok: false, reason: 'conflict', error: err };
-    } finally {
-        repairInFlight = false;
-    }
+    }, { commitSave, expectedRevision, revision });
 }
 
 /**
- * Atomically crafts a trinket into ownedTrinkets with conflict-guard rollback.
+ * Atomically crafts a trinket into ownedTrinkets with unified mutex & conflict-guard rollback.
  */
-export async function craftTrinket(state, trinketId, { commitSave } = {}) {
+export async function craftTrinket(state, trinketId, { commitSave, expectedRevision, revision } = {}) {
     if (!canUseBlacksmith(state)) {
         return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
     }
-    if (trinketCraftInFlight) return { ok: false, reason: 'busy' };
     const def = TRINKET_DEFS[trinketId];
     if (!def) return { ok: false, reason: 'invalid_trinket' };
 
-    const norm = normalizeTrinkets(state.ownedTrinkets, state.equippedTrinkets);
-    state.ownedTrinkets = norm.ownedTrinkets;
-    state.equippedTrinkets = norm.equippedTrinkets;
+    return runEconomyTx(state, (s) => {
+        const norm = normalizeTrinkets(s.ownedTrinkets, s.equippedTrinkets);
+        s.ownedTrinkets = norm.ownedTrinkets;
+        s.equippedTrinkets = norm.equippedTrinkets;
 
-    if (state.ownedTrinkets[trinketId]) {
-        return { ok: false, reason: 'already_owned' };
-    }
-    if (!hasResources(state.inventory, def.cost)) {
-        return { ok: false, reason: 'insufficient_resources', cost: { ...def.cost } };
-    }
-
-    trinketCraftInFlight = true;
-    const invSnapshot = { ...state.inventory };
-    const ownedSnapshot = { ...state.ownedTrinkets };
-    try {
-        spendResources(state.inventory, def.cost);
-        state.ownedTrinkets[trinketId] = true;
-        if (typeof commitSave === 'function') {
-            const saved = await commitSave();
-            if (!saved) {
-                state.inventory = invSnapshot;
-                state.ownedTrinkets = ownedSnapshot;
-                return { ok: false, reason: 'conflict' };
-            }
+        if (s.ownedTrinkets[trinketId]) {
+            return { ok: false, reason: 'already_owned' };
         }
+        if (!hasResources(s.inventory, def.cost)) {
+            return { ok: false, reason: 'insufficient_resources', cost: { ...def.cost } };
+        }
+
+        spendResources(s.inventory, def.cost);
+        s.ownedTrinkets[trinketId] = true;
         return { ok: true, trinketId, cost: { ...def.cost } };
-    } catch (err) {
-        state.inventory = invSnapshot;
-        state.ownedTrinkets = ownedSnapshot;
-        return { ok: false, reason: 'conflict', error: err };
-    } finally {
-        trinketCraftInFlight = false;
-    }
+    }, { commitSave, expectedRevision, revision });
 }

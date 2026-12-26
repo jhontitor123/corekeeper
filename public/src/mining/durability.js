@@ -60,11 +60,16 @@ export function normalizePickaxeDurability(raw, temperMap = null) {
     for (const tier of PICKAXE_ORDER) {
         const max = getPickaxeEffectiveMaxDurability(tier, safeTemper[tier]);
         const entry = raw[tier];
-        if (entry && typeof entry === 'object' && Number.isFinite(Number(entry.durability))) {
-            const cur = Math.max(0, Math.min(max, Number(entry.durability)));
-            out[tier] = { durability: cur, maxDurability: max };
-        } else if (Number.isFinite(Number(entry))) {
-            const cur = Math.max(0, Math.min(max, Number(entry)));
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+            const d = entry.durability;
+            if (typeof d === 'number' && Number.isFinite(d)) {
+                const cur = Math.max(0, Math.min(max, d));
+                out[tier] = { durability: cur, maxDurability: max };
+            } else {
+                out[tier] = { durability: Math.min(max, defaults[tier].durability), maxDurability: max };
+            }
+        } else if (typeof entry === 'number' && Number.isFinite(entry)) {
+            const cur = Math.max(0, Math.min(max, entry));
             out[tier] = { durability: cur, maxDurability: max };
         } else {
             out[tier] = { durability: Math.min(max, defaults[tier].durability), maxDurability: max };
