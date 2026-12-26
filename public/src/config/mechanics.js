@@ -100,6 +100,35 @@ export const RECALL_CONFIG = {
     cancelOnHit: true
 };
 
+// Reuses the exact Town Blacksmith station coordinates & interact radius from townBuildings.js.
+export const BLACKSMITH_STATION = {
+    id: 'blacksmith',
+    x: 350,
+    y: 228,
+    radius: 54,
+    message: 'Visit the Blacksmith in Town to craft, repair, or manage trinkets.'
+};
+
+export const STATION_REQUIREMENTS = {
+    craftPickaxe: 'blacksmith',
+    repairPickaxe: 'blacksmith',
+    craftTrinket: 'blacksmith',
+    equipTrinket: 'blacksmith',
+    unequipTrinket: 'blacksmith',
+    craftTorch: 'field',
+    craftHealGel: 'field'
+};
+
+export function isWithinBlacksmithRange(x, y, station = BLACKSMITH_STATION) {
+    if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;
+    return Math.hypot(Number(x) - station.x, Number(y) - station.y) <= station.radius;
+}
+
+export function canUseBlacksmith(stateOrRuntime, station = BLACKSMITH_STATION) {
+    if (!stateOrRuntime || stateOrRuntime.mpState?.scene !== 'town') return false;
+    return isWithinBlacksmithRange(stateOrRuntime.player?.x, stateOrRuntime.player?.y, station);
+}
+
 export const BOSS_CONFIG = {
     maxHp: 500,
     spawnThresholdStepPct: 10,

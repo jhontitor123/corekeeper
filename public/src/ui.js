@@ -1,4 +1,6 @@
 import { startTownRecall, cancelTownRecall } from './recall/recall.js';
+import { getPickaxeDurability } from './mining/durability.js';
+import { BLACKSMITH_STATION, canUseBlacksmith } from './config/mechanics.js';
 
 export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
     let armed = false;
@@ -118,13 +120,88 @@ export function installUi(runtime) {
 
     };
 
-    runtime.setCraftStatus = function(el, owned) {
+    runtime.setCraftStatus = function(el, owned, atSmith = true) {
+        if (owned) {
+            el.textContent = 'OWNED';
+            el.className = 'text-[10px] px-2 py-1 rounded bg-emerald-900/60 border border-emerald-500/50 text-emerald-300';
+        } else if (!atSmith) {
+            el.textContent = 'AT SMITH';
+            el.className = 'text-[10px] px-2 py-1 rounded bg-stone-900 border border-amber-800/60 text-amber-300/70';
+        } else {
+            el.textContent = 'MAKE';
+            el.className = 'text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100';
+        }
+    };
 
-        el.textContent = owned ? 'OWNED' : 'MAKE';
-        el.className = owned
-            ? 'text-[10px] px-2 py-1 rounded bg-emerald-900/60 border border-emerald-500/50 text-emerald-300'
-            : 'text-[10px] px-2 py-1 rounded bg-stone-800 border border-stone-600 text-amber-100';
+    // Lightweight durability readout attached inside/under the TOOL badge (zero styles.css edits)
+    let durWrap = null;
+    let durText = null;
+    let durBar = null;
+    let lastDurSig = '';
+    function ensureDurabilityHUD() {
+        if (durWrap || !runtime.hudPickaxe || !runtime.hudPickaxe.parentElement) return;
+        const badge = runtime.hudPickaxe.parentElement;
+        durWrap = document.createElement('div');
+        durWrap.id = 'hud-durability-wrap';
+        durWrap.style.cssText = 'display:flex;align-items:center;gap:5px;margin-top:2px;font-size:9px;letter-spacing:0.04em;line-height:1.1;';
+        const track = document.createElement('div');
+        track.style.cssText = 'width:48px;height:4px;background:#1c1917;border:1px solid #57534e;border-radius:2px;overflow:hidden;flex-shrink:0;';
+        durBar = document.createElement('div');
+        durBar.id = 'hud-durability-bar';
+        durBar.style.cssText = 'height:100%;width:100%;background:#34d399;transition:width 120ms linear;';
+        track.appendChild(durBar);
+        durText = document.createElement('span');
+        durText.id = 'hud-durability-text';
+        durText.style.cssText = 'font-weight:700;color:#fde68a;white-space:nowrap;';
+        durWrap.append(track, durText);
+        badge.appendChild(durWrap);
+    }
 
+    function updateDurabilityHUD() {
+        ensureDurabilityHUD();
+        if (!durBar || !durText) return;
+        const dur = getPickaxeDurability(runtime, runtime.player.pickaxeTier);
+        const curInt = Math.round(dur.current);
+        const sig = `${dur.tier}:${curInt}/${dur.max}:${dur.broken ? 1 : 0}`;
+        if (sig === lastDurSig) return;
+        lastDurSig = sig;
+        const pct = Math.max(0, Math.min(100, dur.ratio * 100));
+        durBar.style.width = `${pct}%`;
+        if (dur.broken) {
+            durBar.style.background = '#f43f5e';
+            durText.style.color = '#fda4af';
+            durText.textContent = `0/${dur.max} REPAIR AT SMITH`;
+        } else if (dur.ratio <= 0.25) {
+            durBar.style.background = '#f59e0b';
+            durText.style.color = '#fcd34d';
+            durText.textContent = `${curInt}/${dur.max}`;
+        } else {
+            durBar.style.background = '#34d399';
+            durText.style.color = '#fde68a';
+            durText.textContent = `${curInt}/${dur.max}`;
+        }
+    }
+
+    let lastGateAtSmith = null;
+    runtime.refreshCraftPanelGate = function() {
+        const atSmith = canUseBlacksmith(runtime);
+        const curTier = runtime.PICKAXES[runtime.player.pickaxeTier].tier;
+        const pickEntries = [
+            [runtime.craftStonePickBtn, runtime.statusStonePick, runtime.PICKAXES.stone.tier],
+            [runtime.craftCopperPickBtn, runtime.statusCopperPick, runtime.PICKAXES.copper.tier],
+            [runtime.craftGoldPickBtn, runtime.statusGoldPick, runtime.PICKAXES.gold.tier],
+            [runtime.craftCrystalPickBtn, runtime.statusCrystalPick, runtime.PICKAXES.crystal.tier]
+        ];
+        for (const [btn, statusEl, reqTier] of pickEntries) {
+            const owned = curTier >= reqTier;
+            if (statusEl) runtime.setCraftStatus(statusEl, owned, atSmith);
+            if (btn) {
+                btn.disabled = !owned && !atSmith;
+                btn.style.opacity = (!owned && !atSmith) ? '0.62' : '1';
+                btn.title = (!owned && !atSmith) ? BLACKSMITH_STATION.message : '';
+            }
+        }
+        lastGateAtSmith = atSmith;
     };
 
     runtime.updateHUD = function() {
@@ -134,11 +211,8 @@ export function installUi(runtime) {
         runtime.hudPickaxe.textContent = runtime.PICKAXES[runtime.player.pickaxeTier].name;
         runtime.hudHpBar.style.width = `${Math.max(0, Math.min(100, (runtime.player.hp / runtime.player.maxHp) * 100))}%`;
         runtime.hudHpText.textContent = Math.ceil(runtime.player.hp);
-        const curTier = runtime.PICKAXES[runtime.player.pickaxeTier].tier;
-        runtime.setCraftStatus(runtime.statusStonePick, curTier >= runtime.PICKAXES.stone.tier);
-        runtime.setCraftStatus(runtime.statusCopperPick, curTier >= runtime.PICKAXES.copper.tier);
-        runtime.setCraftStatus(runtime.statusGoldPick, curTier >= runtime.PICKAXES.gold.tier);
-        runtime.setCraftStatus(runtime.statusCrystalPick, curTier >= runtime.PICKAXES.crystal.tier);
+        updateDurabilityHUD();
+        runtime.refreshCraftPanelGate();
         if (runtime.renderBuffHUD) runtime.renderBuffHUD();
 
     };
@@ -211,7 +285,10 @@ export function installUi(runtime) {
     runtime.btnReset.addEventListener('click', () => runtime.requestMapReset());
     if (runtime.btnResetConfirmCancel) runtime.btnResetConfirmCancel.addEventListener('click', () => runtime.resetGuard.cancel());
     if (runtime.btnResetConfirmGo) runtime.btnResetConfirmGo.addEventListener('click', () => runtime.resetGuard.confirm());
-    runtime.btnCraftToggle.addEventListener('click', () => runtime.craftPanel.classList.toggle('hidden'));
+    runtime.btnCraftToggle.addEventListener('click', () => {
+        if (runtime.refreshCraftPanelGate) runtime.refreshCraftPanelGate();
+        runtime.craftPanel.classList.toggle('hidden');
+    });
     runtime.btnCraftClose.addEventListener('click', () => runtime.craftPanel.classList.add('hidden'));
 
     runtime.craftTorchBtn.addEventListener('click', () => {

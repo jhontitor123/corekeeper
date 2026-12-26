@@ -4,7 +4,9 @@ import {
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
     DAILY_BOUNTY_DEFS,
-    DAILY_BOUNTY_IDS
+    DAILY_BOUNTY_IDS,
+    BLACKSMITH_STATION,
+    canUseBlacksmith
 } from './config/mechanics.js';
 import { getPickaxeDurability } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
@@ -48,7 +50,7 @@ export const TOWN_BUILDINGS = [
         shortLabel: 'Blacksmith',
         icon: '⚒️',
         subtitle: 'Pickaxe Forge & Upgrades',
-        x: 350, y: 228, radius: 54,
+        x: BLACKSMITH_STATION.x, y: BLACKSMITH_STATION.y, radius: BLACKSMITH_STATION.radius,
         markerX: 348, markerY: 222,
         ringColor: '245, 158, 11'
     },
@@ -213,6 +215,10 @@ export function installTownBuildings(runtime) {
 
     // Shared crafting/economy helpers used by both Craft Panel and Town Buildings
     runtime.craftPickaxe = function(tier) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast(BLACKSMITH_STATION.message);
+            return false;
+        }
         const recipe = PICKAXE_RECIPES.find(r => r.tier === tier);
         if (!recipe) return false;
         const curTier = runtime.PICKAXES[runtime.player.pickaxeTier]?.tier ?? 0;
@@ -677,6 +683,7 @@ export function installTownBuildings(runtime) {
             runtime.closeBuildingPanel();
         } else if (prevId !== nextId) {
             runtime.refreshTownPrompt();
+            if (runtime.refreshCraftPanelGate) runtime.refreshCraftPanelGate();
         }
     };
 

@@ -1,4 +1,11 @@
-import { PICKAXE_SPECS, TRINKET_DEFS, hasResources, spendResources } from '../config/mechanics.js';
+import {
+    PICKAXE_SPECS,
+    TRINKET_DEFS,
+    BLACKSMITH_STATION,
+    canUseBlacksmith,
+    hasResources,
+    spendResources
+} from '../config/mechanics.js';
 import { normalizePickaxeDurability } from '../mining/durability.js';
 import { normalizeTrinkets } from '../combat/trinkets.js';
 
@@ -11,6 +18,9 @@ let trinketCraftInFlight = false;
  * on conflict or insufficient resources so zero double-spend can occur.
  */
 export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 'wood', { commitSave } = {}) {
+    if (!canUseBlacksmith(state)) {
+        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+    }
     if (repairInFlight) return { ok: false, reason: 'busy' };
     const safeTier = PICKAXE_SPECS[tier] ? tier : null;
     if (!safeTier) return { ok: false, reason: 'invalid_tier' };
@@ -66,6 +76,9 @@ export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 
  * Atomically crafts a trinket into ownedTrinkets with conflict-guard rollback.
  */
 export async function craftTrinket(state, trinketId, { commitSave } = {}) {
+    if (!canUseBlacksmith(state)) {
+        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+    }
     if (trinketCraftInFlight) return { ok: false, reason: 'busy' };
     const def = TRINKET_DEFS[trinketId];
     if (!def) return { ok: false, reason: 'invalid_trinket' };

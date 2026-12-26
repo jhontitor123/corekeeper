@@ -1,6 +1,17 @@
-import { canMineTileTier, DURABILITY_LOSS_PER_BREAK } from './config/mechanics.js';
+import {
+    canMineTileTier,
+    DURABILITY_LOSS_PER_BREAK,
+    BLACKSMITH_STATION,
+    canUseBlacksmith
+} from './config/mechanics.js';
 import { consumePickaxeDurability, getEffectiveMiningSpeed } from './mining/durability.js';
-import { calculateIncomingDamage, pruneExpiredActiveBuffs } from './combat/trinkets.js';
+import { repairPickaxe, craftTrinket } from './crafting/repair.js';
+import {
+    calculateIncomingDamage,
+    pruneExpiredActiveBuffs,
+    equipTrinket,
+    unequipTrinket
+} from './combat/trinkets.js';
 import { shouldSpawnBossMinions, consumeBossSpawnThreshold, resetBossFight, updateBossLeash } from './combat/kingSlime.js';
 import { cancelTownRecall, stepTownRecall } from './recall/recall.js';
 import { recordBountyProgress } from './sync/dailyBounty.js';
@@ -151,6 +162,43 @@ export function installActions(runtime) {
 
     runtime.canMineTile = function(type) {
         return canMineTileTier(runtime.player.pickaxeTier, runtime.TILE_DATA[type]?.tier ?? 0);
+    };
+
+    // Action-boundary Blacksmith-only station guards (prevents bypass via HUD menu, hotkeys, or direct calls)
+    runtime.canUseBlacksmith = function() {
+        return canUseBlacksmith(runtime);
+    };
+
+    runtime.tryRepairPickaxe = async function(tier = runtime.player.pickaxeTier, opts = {}) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return repairPickaxe(runtime, tier, opts);
+    };
+
+    runtime.tryCraftTrinket = async function(trinketId, opts = {}) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return craftTrinket(runtime, trinketId, opts);
+    };
+
+    runtime.tryEquipTrinket = function(trinketId, slotIndex = -1) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return equipTrinket(runtime, trinketId, slotIndex);
+    };
+
+    runtime.tryUnequipTrinket = function(slotIndex) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return unequipTrinket(runtime, slotIndex);
     };
 
     runtime.findAttackableEnemy = function() {

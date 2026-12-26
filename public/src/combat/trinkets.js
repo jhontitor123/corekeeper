@@ -3,6 +3,8 @@ import {
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
     MAX_ACTIVE_BUFF_DURATION_MS,
+    BLACKSMITH_STATION,
+    canUseBlacksmith,
     hasResources,
     spendResources
 } from '../config/mechanics.js';
@@ -30,6 +32,9 @@ export function normalizeTrinkets(rawOwned, rawEquipped) {
 }
 
 export function equipTrinket(state, trinketId, slotIndex = -1) {
+    if (!canUseBlacksmith(state)) {
+        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+    }
     const norm = normalizeTrinkets(state.ownedTrinkets, state.equippedTrinkets);
     state.ownedTrinkets = norm.ownedTrinkets;
     state.equippedTrinkets = norm.equippedTrinkets;
@@ -51,6 +56,9 @@ export function equipTrinket(state, trinketId, slotIndex = -1) {
 }
 
 export function unequipTrinket(state, slotIndex) {
+    if (!canUseBlacksmith(state)) {
+        return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+    }
     if (!Array.isArray(state.equippedTrinkets)) {
         state.equippedTrinkets = Array(TRINKET_SLOT_COUNT).fill(null);
     }
