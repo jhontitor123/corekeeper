@@ -1,6 +1,7 @@
 import { firebaseConfig, NICK_COOLDOWN_MS } from './config.js';
 import { installCloudSync } from './cloud-sync.js?v=save-sync-hardening-1';
 import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
+import { configureServerActions } from './sync/serverActions.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
     getAuth, signInAnonymously, signInWithEmailAndPassword,
@@ -8,6 +9,7 @@ import {
     linkWithCredential, signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { getDatabase, ref, set, remove, push, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
 
@@ -16,6 +18,12 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const rtdb = getDatabase(app);
 const auth = getAuth(app);
+const functions = getFunctions(app);
+// Callables are optional until deployed; the action wrapper falls back on network/not-found errors.
+configureServerActions({
+    getCurrentUser: () => currentUser,
+    callServer: (name, payload) => httpsCallable(functions, name)(payload)
+});
 const appId = typeof __app_id !== "undefined" ? __app_id : "core-keeper-save";
 
 let currentUser = null;
