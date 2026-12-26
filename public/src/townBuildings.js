@@ -13,6 +13,7 @@ import {
     SMELT_RECIPE_IDS,
     SMELT_MAX_JOBS,
     SMELT_MAX_TOTAL_BARS,
+    BAR_KEYS,
     FURNACE_STATION,
     BLACKSMITH_STATION,
     canUseFurnace,
@@ -23,6 +24,12 @@ import { repairPickaxe, craftTrinket } from './crafting/repair.js';
 import { startSmelt, claimSmeltedBars, getSmeltQueueSummary } from './crafting/smelter.js';
 import { equipTrinket, unequipTrinket, activateTimedBuff, performRoyalOffering, isActiveBuffValid } from './combat/trinkets.js';
 import { ensureCurrentDailyBounty, claimDailyBounty } from './sync/dailyBounty.js';
+import {
+    createItemIconEl,
+    createItemChipEl,
+    appendCostChips,
+    appendOutputChips
+} from './ui/itemIcons.js';
 
 export const PICKAXE_RECIPES = CRAFTING_RECIPES.pickaxes;
 
@@ -197,18 +204,56 @@ export function installTownBuildings(runtime) {
         guildDomRefs = null;
     }
 
+    function clearContainer(container) {
+        if (!container) return;
+        if (typeof container.replaceChildren === 'function') {
+            container.replaceChildren();
+        } else {
+            container.innerHTML = '';
+            if (Array.isArray(container.children)) container.children.length = 0;
+        }
+    }
+
+    function renderBarStockStrip(container, inv) {
+        if (!container) return;
+        clearContainer(container);
+        for (const barKey of BAR_KEYS) {
+            container.appendChild(createItemChipEl(barKey, {
+                owned: Number(inv?.[barKey]) || 0,
+                mode: 'stock',
+                size: 12
+            }));
+        }
+    }
+
     runtime.refreshFurnaceTimers = function(nowMs = Date.now()) {
         if (runtime.townUI.activeBuildingId !== 'furnace' || !furnaceDomRefs) return false;
         const summary = getSmeltQueueSummary(runtime, nowMs);
-        const barLine = `Bars: ${runtime.inventory.copperBar || 0} Cu · ${runtime.inventory.slimeAlloy || 0} Alloy · ${runtime.inventory.goldBar || 0} Au · ${runtime.inventory.crystalBar || 0} Cry`;
-        furnaceDomRefs.infoEl.textContent = `${barLine} · Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+        if (furnaceDomRefs.stockWrap) {
+            renderBarStockStrip(furnaceDomRefs.stockWrap, runtime.inventory);
+        }
+        if (furnaceDomRefs.queueInfoEl) {
+            furnaceDomRefs.queueInfoEl.textContent = `Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+        }
 
         const hasReady = summary.totalReady > 0;
-        const readyText = hasReady
-            ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
-            : 'No completed bars ready yet.';
         furnaceDomRefs.claimTitle.textContent = `Claim Ready Bars (${summary.totalReady})`;
-        furnaceDomRefs.claimSub.textContent = readyText;
+        if (furnaceDomRefs.claimReadyWrap) {
+            const readyEntries = Object.entries(summary.readyBars || {}).filter(([, v]) => v > 0);
+            if (readyEntries.length > 0) {
+                clearContainer(furnaceDomRefs.claimReadyWrap);
+                appendOutputChips(furnaceDomRefs.claimReadyWrap, Object.fromEntries(readyEntries), { size: 12 });
+                furnaceDomRefs.claimSub.textContent = '';
+            } else {
+                clearContainer(furnaceDomRefs.claimReadyWrap);
+                furnaceDomRefs.claimSub.textContent = 'No completed bars ready yet.';
+            }
+        } else {
+            const readyText = hasReady
+                ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
+                : 'No completed bars ready yet.';
+            furnaceDomRefs.claimSub.textContent = readyText;
+        }
         furnaceDomRefs.claimBadge.textContent = hasReady ? 'CLAIM' : 'WAIT';
         furnaceDomRefs.claimBadge.className = (hasReady ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap';
         furnaceDomRefs.claimBtn.disabled = !hasReady;
@@ -440,19 +485,49 @@ export function installTownBuildings(runtime) {
         promptBtn.classList.remove('hidden');
     };
 
-    function createActionRow({ title, sub, badge, badgeClass, disabled, onClick }) {
+    function createActionRow({
+        title, sub, badge, badgeClass, disabled, onClick,
+        iconKey, costMap, outputMap, inventory, outputPrefix
+    }) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'town-action-row w-full text-left rounded-lg p-2 flex items-center justify-between gap-2' +
             (disabled ? ' opacity-60 cursor-not-allowed' : '');
         const left = document.createElement('div');
-        const t = document.createElement('div');
-        t.className = 'font-bold text-xs';
+        left.className = 'min-w-0 flex-1 flex flex-col gap-1';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'flex items-center gap-1.5 font-bold text-xs min-w-0';
+        if (iconKey) {
+            titleRow.appendChild(createItemIconEl(iconKey, { size: 15, title }));
+        }
+        const t = document.createElement('span');
+        t.className = 'truncate';
         t.textContent = title;
+        titleRow.appendChild(t);
+        left.appendChild(titleRow);
+
         const s = document.createElement('div');
         s.className = 'text-[10px] town-muted';
-        s.textContent = sub;
-        left.append(t, s);
+        s.textContent = sub || '';
+        left.appendChild(s);
+
+        const hasCostChips = costMap && typeof costMap === 'object' && Object.keys(costMap).length > 0;
+        const hasOutputChips = outputMap && typeof outputMap === 'object' && Object.keys(outputMap).length > 0;
+        if (hasCostChips || hasOutputChips) {
+            const chipRow = document.createElement('div');
+            chipRow.className = 'flex flex-wrap items-center gap-1';
+            if (hasCostChips) {
+                appendCostChips(chipRow, costMap, inventory || runtime.inventory, { size: 11 });
+            }
+            if (hasOutputChips) {
+                appendOutputChips(chipRow, outputMap, {
+                    size: 11,
+                    prefix: outputPrefix !== undefined ? outputPrefix : '+'
+                });
+            }
+            left.appendChild(chipRow);
+        }
 
         const right = document.createElement('span');
         right.className = badgeClass;
@@ -484,20 +559,23 @@ export function installTownBuildings(runtime) {
         if (id === 'furnace') {
             const nowMs = Date.now();
             const summary = getSmeltQueueSummary(runtime, nowMs);
-            const barLine = `Bars: ${runtime.inventory.copperBar || 0} Cu · ${runtime.inventory.slimeAlloy || 0} Alloy · ${runtime.inventory.goldBar || 0} Au · ${runtime.inventory.crystalBar || 0} Cry`;
             const info = document.createElement('div');
-            info.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            info.textContent = `${barLine} · Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+            info.className = 'town-info-box rounded-lg p-2 text-[10px] mb-1 flex flex-col gap-1.5';
+            const stockWrap = document.createElement('div');
+            stockWrap.className = 'flex flex-wrap items-center gap-1';
+            renderBarStockStrip(stockWrap, runtime.inventory);
+            const queueInfoEl = document.createElement('div');
+            queueInfoEl.className = 'town-muted font-semibold';
+            queueInfoEl.textContent = `Queue: ${summary.jobs.length}/${SMELT_MAX_JOBS} jobs (${summary.totalQueuedBars}/${SMELT_MAX_TOTAL_BARS} bars)`;
+            info.append(stockWrap, queueInfoEl);
             panelBody.appendChild(info);
 
-            // Claim ready bars button (kept as a stable DOM node; timers update text in place)
+            // Claim ready bars button (kept as a stable DOM node; timers update text/chips in place)
             const hasReady = summary.totalReady > 0;
-            const readyText = hasReady
-                ? Object.entries(summary.readyBars).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ')
-                : 'No completed bars ready yet.';
+            const readyEntries = Object.entries(summary.readyBars || {}).filter(([, v]) => v > 0);
             const claimBtn = createActionRow({
                 title: `Claim Ready Bars (${summary.totalReady})`,
-                sub: readyText,
+                sub: hasReady ? '' : 'No completed bars ready yet.',
                 badge: hasReady ? 'CLAIM' : 'WAIT',
                 badgeClass: (hasReady ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: !hasReady,
@@ -519,10 +597,16 @@ export function installTownBuildings(runtime) {
                     if (runtime.townUI.activeBuildingId === 'furnace') runtime.renderBuildingPanel();
                 }
             });
+            const claimReadyWrap = document.createElement('div');
+            claimReadyWrap.className = 'flex flex-wrap items-center gap-1';
+            if (readyEntries.length > 0) {
+                appendOutputChips(claimReadyWrap, Object.fromEntries(readyEntries), { size: 12 });
+            }
+            claimBtn.firstChild.appendChild(claimReadyWrap);
             panelBody.appendChild(claimBtn);
 
-            const claimTitle = claimBtn.firstChild?.firstChild;
-            const claimSub = claimBtn.firstChild?.lastChild;
+            const claimTitle = claimBtn.firstChild?.firstChild?.lastChild;
+            const claimSub = claimBtn.firstChild?.children?.[1];
             const claimBadge = claimBtn.lastChild;
             const jobRows = new Map();
 
@@ -538,17 +622,23 @@ export function installTownBuildings(runtime) {
                         : `${Math.ceil(j.remainingMs / 1000)}s left`;
                     const row = document.createElement('div');
                     row.className = 'town-info-box rounded-lg p-2 text-[10px] flex items-center justify-between gap-2';
+                    const leftWrap = document.createElement('span');
+                    leftWrap.className = 'flex items-center gap-1.5 min-w-0';
+                    const rec = SMELT_RECIPES[j.recipeId];
+                    leftWrap.appendChild(createItemIconEl(rec?.outputKey || j.outputKey || 'unknown', { size: 14, title: j.label }));
                     const l = document.createElement('span');
+                    l.className = 'truncate';
                     l.textContent = `${j.label} ×${j.remainingInJob} (${j.readyQty} ready, ${j.pendingQty} smelting)`;
+                    leftWrap.appendChild(l);
                     const r = document.createElement('span');
                     r.className = j.pendingQty === 0 ? 'font-bold text-emerald-300' : 'town-muted';
                     r.textContent = statusLabel;
-                    row.append(l, r);
+                    row.append(leftWrap, r);
                     panelBody.appendChild(row);
                     jobRows.set(j.id, { label: l, status: r });
                 }
             }
-            furnaceDomRefs = { infoEl: info, claimBtn, claimTitle, claimSub, claimBadge, jobRows };
+            furnaceDomRefs = { infoEl: info, stockWrap, queueInfoEl, claimBtn, claimTitle, claimSub, claimReadyWrap, claimBadge, jobRows };
 
             // Smelt recipe buttons
             const rHeader = document.createElement('div');
@@ -560,8 +650,12 @@ export function installTownBuildings(runtime) {
                 const canAfford = hasResources(runtime.inventory, rec.cost);
                 const canQueue = summary.freeJobSlots > 0 && summary.freeBarCapacity >= 1;
                 panelBody.appendChild(createActionRow({
-                    title: `Smelt ${rec.label} (${Math.round(rec.durationMs / 1000)}s)`,
-                    sub: `Cost: ${rec.costText}`,
+                    iconKey: rec.outputKey,
+                    title: `${rec.label} (${Math.round(rec.durationMs / 1000)}s)`,
+                    sub: 'Input → Output',
+                    costMap: rec.cost,
+                    outputMap: { [rec.outputKey]: rec.outputPerUnit || 1 },
+                    inventory: runtime.inventory,
                     badge: !canQueue ? 'FULL' : (canAfford ? 'SMELT' : 'NEED'),
                     badgeClass: (canQueue && canAfford ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: !canQueue,
@@ -585,15 +679,27 @@ export function installTownBuildings(runtime) {
             const curSpec = PICKAXE_SPECS[runtime.player.pickaxeTier];
             const temperTag = dur.temperLevel > 0 ? ` +${dur.temperLevel}` : '';
             const note = document.createElement('div');
-            note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            note.textContent = `Current: ${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max} · Bars: ${runtime.inventory.copperBar || 0} Cu / ${runtime.inventory.slimeAlloy || 0} Alloy / ${runtime.inventory.goldBar || 0} Au / ${runtime.inventory.crystalBar || 0} Cry`;
+            note.className = 'town-info-box rounded-lg p-2 text-[10px] mb-1 flex flex-col gap-1.5';
+            const curLine = document.createElement('div');
+            curLine.className = 'flex items-center gap-1.5 font-semibold text-[11px]';
+            curLine.appendChild(createItemIconEl(`pickaxe_${runtime.player.pickaxeTier}`, { size: 15, title: curSpec.name }));
+            const curText = document.createElement('span');
+            curText.textContent = `${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max}`;
+            curLine.appendChild(curText);
+            const barWrap = document.createElement('div');
+            barWrap.className = 'flex flex-wrap items-center gap-1';
+            renderBarStockStrip(barWrap, runtime.inventory);
+            note.append(curLine, barWrap);
             panelBody.appendChild(note);
 
             const repairCostText = Object.entries(curSpec.repairCost || {}).map(([k, v]) => `${v} ${k}`).join(', ');
             const needsRepair = dur.current < dur.max;
             panelBody.appendChild(createActionRow({
+                iconKey: `pickaxe_${runtime.player.pickaxeTier}`,
                 title: `Repair ${curSpec.name}`,
-                sub: needsRepair ? `Restore ${dur.current} → ${dur.max} | Cost: ${repairCostText}` : 'Durability is full.',
+                sub: needsRepair ? `Restore ${dur.current} → ${dur.max}` : 'Durability is full.',
+                costMap: needsRepair ? curSpec.repairCost : null,
+                inventory: runtime.inventory,
                 badge: needsRepair ? (hasResources(runtime.inventory, curSpec.repairCost) ? 'REPAIR' : 'NEED') : 'FULL',
                 badgeClass: (needsRepair && hasResources(runtime.inventory, curSpec.repairCost) ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: !needsRepair,
@@ -612,10 +718,13 @@ export function installTownBuildings(runtime) {
             const nextTemperSpec = dur.temperLevel < MAX_TEMPER_LEVEL ? PICKAXE_TEMPER_LEVELS[dur.temperLevel + 1] : null;
             const canAffordTemper = Boolean(nextTemperSpec && hasResources(runtime.inventory, nextTemperSpec.cost));
             panelBody.appendChild(createActionRow({
+                iconKey: `pickaxe_${runtime.player.pickaxeTier}`,
                 title: `Temper ${curSpec.name}${nextTemperSpec ? ` (${nextTemperSpec.label})` : ' (MAX)'}`,
                 sub: nextTemperSpec
-                    ? `+${Math.round(nextTemperSpec.speedBonus * 100)}% Speed, +${nextTemperSpec.maxDurabilityBonus} Max Dur | ${nextTemperSpec.costText}`
+                    ? `+${Math.round(nextTemperSpec.speedBonus * 100)}% Speed, +${nextTemperSpec.maxDurabilityBonus} Max Dur`
                     : 'Maximum temper reached (+2).',
+                costMap: nextTemperSpec ? nextTemperSpec.cost : null,
+                inventory: runtime.inventory,
                 badge: nextTemperSpec ? (canAffordTemper ? 'TEMPER' : 'NEED') : 'MAX',
                 badgeClass: (nextTemperSpec ? (canAffordTemper ? 'town-badge-ready' : 'town-badge-locked') : 'town-badge-owned') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: !nextTemperSpec,
@@ -635,8 +744,13 @@ export function installTownBuildings(runtime) {
             if (nextAscend) {
                 const canAffordAscend = hasResources(runtime.inventory, nextAscend.cost);
                 panelBody.appendChild(createActionRow({
+                    iconKey: `pickaxe_${nextAscend.toTier}`,
                     title: nextAscend.label,
-                    sub: `Carries ${Math.round(nextAscend.carryRatio * 100)}% Dur (temper resets) | ${nextAscend.costText}`,
+                    sub: `Carries ${Math.round(nextAscend.carryRatio * 100)}% Dur (temper resets)`,
+                    costMap: nextAscend.cost,
+                    outputMap: { [`pickaxe_${nextAscend.toTier}`]: 1 },
+                    outputPrefix: '→ ',
+                    inventory: runtime.inventory,
                     badge: canAffordAscend ? 'ASCEND' : 'NEED',
                     badgeClass: (canAffordAscend ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
@@ -663,8 +777,12 @@ export function installTownBuildings(runtime) {
                 const equipped = slotIdx !== -1;
                 const badge = !owned ? (hasResources(runtime.inventory, def.cost) ? 'CRAFT' : 'NEED') : (equipped ? 'UNEQUIP' : 'EQUIP');
                 panelBody.appendChild(createActionRow({
-                    title: `${def.icon} ${def.name}`,
-                    sub: `${def.stats}${owned ? '' : ` | ${def.costText}`}`,
+                    iconKey: def.id,
+                    title: def.name,
+                    sub: def.stats,
+                    costMap: owned ? null : def.cost,
+                    outputMap: owned ? null : { [def.id]: 1 },
+                    inventory: runtime.inventory,
                     badge,
                     badgeClass: (equipped ? 'town-badge-owned' : ((owned || hasResources(runtime.inventory, def.cost)) ? 'town-badge-ready' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
@@ -693,6 +811,7 @@ export function installTownBuildings(runtime) {
 
             // Wood starter row
             panelBody.appendChild(createActionRow({
+                iconKey: 'pickaxe_wood',
                 title: 'Wood Pickaxe',
                 sub: '1x Mine | 12 DMG | Starter tool',
                 badge: curTier === 0 ? 'EQUIPPED' : 'OWNED',
@@ -706,8 +825,11 @@ export function installTownBuildings(runtime) {
                 const owned = curTier >= targetTier;
                 const canAfford = !owned && hasResources(runtime.inventory, recipe.cost);
                 panelBody.appendChild(createActionRow({
+                    iconKey: `pickaxe_${recipe.tier}`,
                     title: recipe.label,
-                    sub: `${recipe.stats} | ${recipe.costText}`,
+                    sub: recipe.stats,
+                    costMap: owned ? null : recipe.cost,
+                    inventory: runtime.inventory,
                     badge: owned ? 'OWNED' : (canAfford ? 'UPGRADE' : 'NEED'),
                     badgeClass: owned
                         ? 'town-badge-owned text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap'
@@ -749,29 +871,47 @@ export function installTownBuildings(runtime) {
             innDomRefs = { line2, restBtn, restBadge: restBtn.lastChild };
         } else if (id === 'shop') {
             const invNote = document.createElement('div');
-            invNote.className = 'town-info-box rounded-lg p-2 text-[10px]';
-            invNote.textContent = `Stock: ${runtime.inventory.dirt} Dirt · ${runtime.inventory.stone} Stone · ${runtime.inventory.ore} Ore · ${runtime.inventory.gel} Gel · ${runtime.inventory.torches} Torches`;
+            invNote.className = 'town-info-box rounded-lg p-2 flex flex-wrap items-center gap-1';
+            for (const key of ['dirt', 'stone', 'ore', 'gel', 'torches']) {
+                invNote.appendChild(createItemChipEl(key, {
+                    owned: Number(runtime.inventory[key]) || 0,
+                    mode: 'stock',
+                    size: 12
+                }));
+            }
             panelBody.appendChild(invNote);
 
             panelBody.appendChild(createActionRow({
+                iconKey: 'torches',
                 title: '2x Torch',
-                sub: 'Cost: 2 Dirt/Clay',
+                sub: 'Dirt / Clay trade',
+                costMap: { dirt: 2 },
+                outputMap: { torches: 2 },
+                inventory: runtime.inventory,
                 badge: runtime.inventory.dirt >= 2 ? 'BUY' : 'NEED',
                 badgeClass: (runtime.inventory.dirt >= 2 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: false,
                 onClick: () => runtime.tradeTorches({ dirt: 2 }, 2, '2 Dirt/Clay')
             }));
             panelBody.appendChild(createActionRow({
+                iconKey: 'torches',
                 title: '2x Torch (Stone Trade)',
-                sub: 'Cost: 2 Stone',
+                sub: 'Stone trade',
+                costMap: { stone: 2 },
+                outputMap: { torches: 2 },
+                inventory: runtime.inventory,
                 badge: runtime.inventory.stone >= 2 ? 'BUY' : 'NEED',
                 badgeClass: (runtime.inventory.stone >= 2 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: false,
                 onClick: () => runtime.tradeTorches({ stone: 2 }, 2, '2 Stone')
             }));
             panelBody.appendChild(createActionRow({
+                iconKey: 'torches',
                 title: '4x Torch (Ore Trade)',
-                sub: 'Cost: 1 Ore',
+                sub: 'Ore trade',
+                costMap: { ore: 1 },
+                outputMap: { torches: 4 },
+                inventory: runtime.inventory,
                 badge: runtime.inventory.ore >= 1 ? 'BUY' : 'NEED',
                 badgeClass: (runtime.inventory.ore >= 1 ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: false,
@@ -780,8 +920,12 @@ export function installTownBuildings(runtime) {
             const fullHp = runtime.player.hp >= runtime.player.maxHp;
             const canHeal = !fullHp && runtime.inventory.gel >= 2;
             panelBody.appendChild(createActionRow({
+                iconKey: 'healGel',
                 title: 'Healing Gel (+40 HP)',
-                sub: 'Cost: 2 Slime Gel',
+                sub: 'Restores 40 HP',
+                costMap: { gel: 2 },
+                outputMap: { hp: 40 },
+                inventory: runtime.inventory,
                 badge: fullHp ? 'FULL' : (canHeal ? 'USE' : 'NEED'),
                 badgeClass: (canHeal ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                 disabled: fullHp,
@@ -834,7 +978,7 @@ export function installTownBuildings(runtime) {
             // Crown-based Buff Exchange (legacy + timestamp-based activeBuffs)
             const buffHeader = document.createElement('div');
             buffHeader.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
-            buffHeader.textContent = `Crown Buffs (👑 ${runtime.inventory.crowns} · Gel ${runtime.inventory.gel})`;
+            buffHeader.textContent = 'Crown Buffs';
             panelBody.appendChild(buffHeader);
 
             const buffBadges = new Map();
@@ -844,8 +988,13 @@ export function installTownBuildings(runtime) {
                 const canAfford = hasResources(runtime.inventory, def.cost);
                 const badge = active ? formatTimer(rem) : (canAfford ? 'ACTIVATE' : 'NEED');
                 const row = createActionRow({
-                    title: `${def.icon} ${def.label}`,
-                    sub: `${def.stats} | ${def.costText}`,
+                    iconKey: def.id,
+                    title: def.label,
+                    sub: def.stats,
+                    costMap: def.cost,
+                    outputMap: { [def.id]: 1 },
+                    outputPrefix: '→ ',
+                    inventory: runtime.inventory,
                     badge,
                     badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
@@ -863,8 +1012,13 @@ export function installTownBuildings(runtime) {
                 const canAfford = hasResources(runtime.inventory, def.cost);
                 const badge = active ? formatTimer(remSec) : (canAfford ? 'ACTIVATE' : 'NEED');
                 const row = createActionRow({
-                    title: `${def.icon} ${def.label}`,
-                    sub: `${def.stats} | ${def.costText}`,
+                    iconKey: def.id,
+                    title: def.label,
+                    sub: def.stats,
+                    costMap: def.cost,
+                    outputMap: { [def.id]: 1 },
+                    outputPrefix: '→ ',
+                    inventory: runtime.inventory,
                     badge,
                     badgeClass: (canAfford ? 'town-badge-ready' : (active ? 'town-badge-owned' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
@@ -893,8 +1047,13 @@ export function installTownBuildings(runtime) {
             Object.values(ROYAL_OFFERING_DEFS).forEach(offering => {
                 const canAfford = hasResources(runtime.inventory, offering.cost);
                 panelBody.appendChild(createActionRow({
-                    title: `${offering.icon} ${offering.name}`,
-                    sub: `${offering.stats} | ${offering.costText}`,
+                    iconKey: offering.id,
+                    title: offering.name,
+                    sub: offering.stats,
+                    costMap: offering.cost,
+                    outputMap: offering.buffId ? { [offering.buffId]: 1 } : null,
+                    outputPrefix: '→ ',
+                    inventory: runtime.inventory,
                     badge: canAfford ? 'OFFER' : 'NEED',
                     badgeClass: (canAfford ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: false,
@@ -924,8 +1083,10 @@ export function installTownBuildings(runtime) {
                 const complete = prog >= def.target;
                 const badge = claimed ? 'CLAIMED' : (complete ? 'CLAIM' : `${prog}/${def.target}`);
                 panelBody.appendChild(createActionRow({
+                    iconKey: bId,
                     title: def.label,
-                    sub: `Reward: ${def.rewardText}`,
+                    sub: `Target: ${prog}/${def.target} · Reward`,
+                    outputMap: def.reward,
                     badge,
                     badgeClass: (claimed ? 'town-badge-owned' : (complete ? 'town-badge-ready' : 'town-badge-locked')) + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
                     disabled: claimed || !complete,

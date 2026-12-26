@@ -1,6 +1,7 @@
 import { startTownRecall, cancelTownRecall } from './recall/recall.js';
 import { getPickaxeDurability } from './mining/durability.js';
 import { BLACKSMITH_STATION, CRAFTING_RECIPES, canUseBlacksmith } from './config/mechanics.js';
+import { createItemIconEl, appendCostChips, appendOutputChips } from './ui/itemIcons.js';
 
 export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
     let armed = false;
@@ -182,10 +183,59 @@ export function installUi(runtime) {
         }
     }
 
+    function renderCraftButtonRow(btn, { iconKey, title, titleClass, subtitle, costMap, outputMap }) {
+        if (!btn) return;
+        const left = btn.firstElementChild;
+        if (!left) return;
+        left.className = 'min-w-0 flex-1 flex flex-col gap-1';
+        const titleRow = document.createElement('div');
+        titleRow.className = `flex items-center gap-1.5 font-bold ${titleClass || 'text-amber-100'}`;
+        if (iconKey) titleRow.appendChild(createItemIconEl(iconKey, { size: 15, title }));
+        const tSpan = document.createElement('span');
+        tSpan.className = 'truncate';
+        tSpan.textContent = title;
+        titleRow.appendChild(tSpan);
+
+        const subEl = document.createElement('div');
+        subEl.className = 'text-[10px] text-stone-400';
+        subEl.textContent = subtitle || '';
+
+        const chipRow = document.createElement('div');
+        chipRow.className = 'flex flex-wrap items-center gap-1';
+        if (costMap) appendCostChips(chipRow, costMap, runtime.inventory, { size: 11 });
+        if (outputMap) appendOutputChips(chipRow, outputMap, { size: 11 });
+
+        if (typeof left.replaceChildren === 'function') {
+            left.replaceChildren(titleRow, subEl, chipRow);
+        } else {
+            left.innerHTML = '';
+            left.appendChild(titleRow);
+            left.appendChild(subEl);
+            left.appendChild(chipRow);
+        }
+    }
+
     let lastGateAtSmith = null;
     runtime.refreshCraftPanelGate = function() {
         const atSmith = canUseBlacksmith(runtime);
         const curTier = runtime.PICKAXES[runtime.player.pickaxeTier].tier;
+        renderCraftButtonRow(runtime.craftTorchBtn, {
+            iconKey: 'torches',
+            title: '2x Torch',
+            titleClass: 'text-orange-300',
+            subtitle: 'Field crafting',
+            costMap: { dirt: 2 },
+            outputMap: { torches: 2 }
+        });
+        renderCraftButtonRow(runtime.craftHealBtn, {
+            iconKey: 'healGel',
+            title: 'Healing Gel (+40 HP)',
+            titleClass: 'text-emerald-300',
+            subtitle: 'Restores 40 HP',
+            costMap: { gel: 2 },
+            outputMap: { hp: 40 }
+        });
+
         const pickEntries = [
             [runtime.craftStonePickBtn, runtime.statusStonePick, runtime.PICKAXES.stone.tier, 'stone'],
             [runtime.craftCopperPickBtn, runtime.statusCopperPick, runtime.PICKAXES.copper.tier, 'copper'],
@@ -195,6 +245,15 @@ export function installUi(runtime) {
         for (const [btn, statusEl, reqTier, tierKey] of pickEntries) {
             const owned = curTier >= reqTier;
             const rec = CRAFTING_RECIPES.pickaxes.find(r => r.tier === tierKey);
+            if (rec) {
+                renderCraftButtonRow(btn, {
+                    iconKey: `pickaxe_${tierKey}`,
+                    title: rec.label,
+                    titleClass: rec.colorClass || 'text-amber-100',
+                    subtitle: rec.stats,
+                    costMap: owned ? null : rec.cost
+                });
+            }
             if (statusEl) runtime.setCraftStatus(statusEl, owned, atSmith);
             if (btn) {
                 btn.disabled = !owned && !atSmith;
