@@ -217,8 +217,40 @@ export function installRender(runtime) {
         return !!runtime.TILE_DATA[t]?.solid;
     }
 
-    // Small decorative Mine props (strictly non-blocking & deterministic, PNG-first with fallback)
+    // Small decorative Mine props (strictly non-blocking & deterministic, grouped along walls/paths)
     function drawMineProp(ctx, tx, ty, px, py, T, seed, time) {
+        const wallN = isSolidAt(tx, ty - 1);
+        const wallS = isSolidAt(tx, ty + 1);
+        const wallW = isSolidAt(tx - 1, ty);
+        const wallE = isSolidAt(tx + 1, ty);
+        const wallAdj = wallN || wallS || wallW || wallE;
+        const floorW = !wallW && tx > 0;
+        const floorE = !wallE && tx < runtime.MAP_W - 1;
+        const floorN = !wallN && ty > 0;
+        const floorS = !wallS && ty < runtime.MAP_H - 1;
+
+        // Connected minecart rail tracks along open horizontal/vertical corridors
+        const hTrack = (ty % 5 === 1) && (floorW || floorE) && seed > 0.56 && seed <= 0.86;
+        const vTrack = !hTrack && (tx % 7 === 2) && (floorN || floorS) && seed > 0.62 && seed <= 0.84;
+        if (hTrack || vTrack) {
+            const rPng = getMinePng(hTrack ? 'prop-rail-h' : 'prop-rail-v');
+            if (rPng) ctx.drawImage(rPng, Math.round(px), Math.round(py), T, T);
+            else if (hTrack) {
+                ctx.fillStyle = '#4e3522'; for (let rx = 4; rx < T - 2; rx += 8) ctx.fillRect(px + rx, py + 12, 4, 16);
+                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 2, py + 14, T - 4, 2); ctx.fillRect(px + 2, py + 24, T - 4, 2);
+                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 2, py + 14, T - 4, 1); ctx.fillRect(px + 2, py + 24, T - 4, 1);
+            } else {
+                ctx.fillStyle = '#4e3522'; for (let ry = 4; ry < T - 2; ry += 8) ctx.fillRect(px + 12, py + ry, 16, 4);
+                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 14, py + 2, 2, T - 4); ctx.fillRect(px + 24, py + 2, 2, T - 4);
+                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 14, py + 2, 1, T - 4); ctx.fillRect(px + 24, py + 2, 1, T - 4);
+            }
+            if (seed > 0.79) {
+                const mcPng = getMinePng('prop-minecart');
+                if (mcPng) ctx.drawImage(mcPng, Math.round(px + 4), Math.round(py + 5), 32, 28);
+            }
+            return;
+        }
+
         // Water puddle with shimmering teal ripples (+ optional PNG wooden bridge)
         if (seed > 0.945 && !isSolidAt(tx, ty)) {
             const wave = Math.sin(time * 2.8 + tx * 0.9 + ty * 0.7) * 1.4;
@@ -230,12 +262,12 @@ export function installRender(runtime) {
             ctx.beginPath();
             ctx.ellipse(px + 20, py + 21, 13, 7.5, 0.12, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = 'rgba(125, 211, 252, 0.42)';
+            ctx.fillStyle = 'rgba(125, 211, 252, 0.48)';
             ctx.fillRect(px + 12 + wave, py + 18, 9, 2);
             ctx.fillRect(px + 21 - wave * 0.6, py + 23, 6, 1.5);
             if (seed > 0.972) {
                 const brPng = getMinePng('prop-bridge');
-                if (brPng) ctx.drawImage(brPng, px, py + 6, 40, 28);
+                if (brPng) ctx.drawImage(brPng, Math.round(px), Math.round(py + 6), 40, 28);
                 else {
                     ctx.fillStyle = '#5a3a22'; ctx.fillRect(px + 8, py + 12, 24, 16);
                     ctx.fillStyle = '#8b5e38'; for (let i = 0; i < 4; i++) ctx.fillRect(px + 9 + i * 6, py + 13, 4.5, 14);
@@ -245,14 +277,14 @@ export function installRender(runtime) {
             return;
         }
 
-        // Small glowing crystal cluster (blue, amber, or green)
-        if (seed > 0.915 && seed <= 0.945) {
+        // Glowing crystal cluster nestled along walls (blue, amber, or green)
+        if ((wallAdj && seed > 0.87 && seed <= 0.945) || seed > 0.922) {
             const pick = (tx + ty) % 3;
             const cName = pick === 0 ? 'prop-crystal-amber' : (pick === 1 ? 'prop-crystal-blue' : 'prop-crystal-green');
             const glowCol = pick === 0 ? '251,191,36' : (pick === 1 ? '56,189,248' : '52,211,153');
-            const pulse = 0.28 + 0.14 * Math.sin(time * 2.6 + tx + ty);
+            const pulse = 0.34 + 0.16 * Math.sin(time * 2.6 + tx + ty);
             ctx.fillStyle = `rgba(${glowCol},${pulse.toFixed(2)})`;
-            ctx.beginPath(); ctx.ellipse(px + 20, py + 29, 14, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(px + 20, py + 29, 16, 8.5, 0, 0, Math.PI * 2); ctx.fill();
             const cPng = getMinePng(cName);
             if (cPng) { ctx.drawImage(cPng, Math.round(px + 4), Math.round(py + 1), 32, 36); return; }
             const main = pick === 0 ? '#f59e0b' : (pick === 1 ? '#38bdf8' : '#34d399');
@@ -265,38 +297,8 @@ export function installRender(runtime) {
             return;
         }
 
-        // Minecart rail strip with sleepers + wooden end-caps (plus occasional tiny minecart)
-        if (seed > 0.875 && seed <= 0.915) {
-            const horiz = ((tx * 3 + ty) & 1) === 0;
-            const rPng = getMinePng(horiz ? 'prop-rail-h' : 'prop-rail-v');
-            if (rPng) ctx.drawImage(rPng, px, py, T, T);
-            else if (horiz) {
-                ctx.fillStyle = '#4e3522'; for (let rx = 4; rx < T - 2; rx += 8) ctx.fillRect(px + rx, py + 12, 4, 16);
-                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 2, py + 14, T - 4, 2); ctx.fillRect(px + 2, py + 24, T - 4, 2);
-                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 2, py + 14, T - 4, 1); ctx.fillRect(px + 2, py + 24, T - 4, 1);
-                ctx.fillStyle = '#3b2414'; ctx.fillRect(px + 1, py + 12, 3, 16); ctx.fillRect(px + T - 4, py + 12, 3, 16);
-            } else {
-                ctx.fillStyle = '#4e3522'; for (let ry = 4; ry < T - 2; ry += 8) ctx.fillRect(px + 12, py + ry, 16, 4);
-                ctx.fillStyle = '#6c7278'; ctx.fillRect(px + 14, py + 2, 2, T - 4); ctx.fillRect(px + 24, py + 2, 2, T - 4);
-                ctx.fillStyle = '#cbd5e1'; ctx.fillRect(px + 14, py + 2, 1, T - 4); ctx.fillRect(px + 24, py + 2, 1, T - 4);
-                ctx.fillStyle = '#3b2414'; ctx.fillRect(px + 12, py + 1, 16, 3); ctx.fillRect(px + 12, py + T - 4, 16, 3);
-            }
-            if (seed > 0.903) {
-                const mcPng = getMinePng('prop-minecart');
-                if (mcPng) ctx.drawImage(mcPng, px + 4, py + 5, 32, 28);
-                else {
-                    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(px + 20, py + 26, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#334155'; ctx.fillRect(px + 11, py + 13, 18, 12);
-                    ctx.fillStyle = '#64748b'; ctx.fillRect(px + 12, py + 14, 16, 3);
-                    ctx.fillStyle = '#92400e'; ctx.fillRect(px + 12, py + 17, 16, 7);
-                    ctx.fillStyle = '#d97706'; ctx.fillRect(px + 14, py + 13, 5, 4); ctx.fillRect(px + 20, py + 12, 5, 4);
-                }
-            }
-            return;
-        }
-
-        // Small wooden crate or clay jar near solid wall
-        if (seed > 0.855 && seed <= 0.875 && (isSolidAt(tx, ty - 1) || isSolidAt(tx - 1, ty) || isSolidAt(tx + 1, ty))) {
+        // Small wooden crate or clay jar tucked beside solid walls
+        if (wallAdj && seed > 0.80 && seed <= 0.87) {
             if (((tx + ty) & 1) === 0) {
                 const jarPng = getMinePng('prop-jar');
                 if (jarPng) { ctx.drawImage(jarPng, Math.round(px + 8), Math.round(py + 8), 24, 28); return; }
@@ -314,10 +316,10 @@ export function installRender(runtime) {
         }
 
         // Tiny mushroom cluster (warm brown/cream or rare glowing cyan)
-        if (seed > 0.825 && seed <= 0.855) {
-            const glowShroom = seed > 0.847;
+        if ((wallAdj && seed > 0.72 && seed <= 0.80) || (seed > 0.86 && seed <= 0.90)) {
+            const glowShroom = seed > 0.87 || (wallAdj && seed > 0.77);
             const mPng = getMinePng(glowShroom ? 'prop-mushrooms-glow' : 'prop-mushrooms');
-            if (mPng) { ctx.drawImage(mPng, px + 6, py + 10, 28, 24); return; }
+            if (mPng) { ctx.drawImage(mPng, Math.round(px + 6), Math.round(py + 10), 28, 24); return; }
             const cap = glowShroom ? '#38bdf8' : '#b45309';
             const capHi = glowShroom ? '#e0f2fe' : '#fde68a';
             const drawShroom = (mx, my, r) => {
@@ -367,7 +369,7 @@ export function installRender(runtime) {
 
     runtime.getMineZoom = function() {
         const w = runtime.canvas?.width || window.innerWidth || 1280;
-        return w < 640 ? 1.25 : 1.35;
+        return w < 640 ? 1.45 : 1.75;
     };
 
     runtime.syncMinePointer = function() {
@@ -1061,12 +1063,19 @@ export function installRender(runtime) {
             const coreY = (Math.floor(runtime.MAP_H / 2) + 0.5) * T;
             const arenaX = (runtime.arenaCenter.x + 0.5) * T;
             const arenaY = (runtime.arenaCenter.y + 0.5) * T;
-            punchLight(runtime.player.x, runtime.player.y, 285 + Math.sin(runtime.globalTime * 4) * 8);
-            punchLight(coreX, coreY, 330);
-            punchLight(arenaX, arenaY, 240);
-            for (const t of runtime.torches) punchLight(t.x, t.y, 230 + Math.sin(runtime.globalTime * 10 + t.phase) * 9);
-            if (runtime.boss) punchLight(runtime.boss.x, runtime.boss.y, 260);
+            punchLight(runtime.player.x, runtime.player.y, 195 + Math.sin(runtime.globalTime * 4) * 6);
+            punchLight(coreX, coreY, 215);
+            punchLight(arenaX, arenaY, 190);
+            for (const t of runtime.torches) punchLight(t.x, t.y, 155 + Math.sin(runtime.globalTime * 10 + t.phase) * 7);
+            if (runtime.boss) punchLight(runtime.boss.x, runtime.boss.y, 175);
             ctx.drawImage(runtime.lightCanvas, 0, 0);
+
+            // Soft cavern edge vignette to sharpen warm-vs-dark focal contrast
+            const vg = ctx.createRadialGradient(halfW, halfH, Math.min(w, h) * 0.28, halfW, halfH, Math.max(w, h) * 0.68);
+            vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            vg.addColorStop(1, 'rgba(8, 5, 4, 0.22)');
+            ctx.fillStyle = vg;
+            ctx.fillRect(0, 0, w, h);
 
             // Strengthened warm radial torch, Core, and boss-ring glow halos (additive 'lighter' pass)
             ctx.save();
@@ -1076,17 +1085,17 @@ export function installRender(runtime) {
                 if (lx < -lr || lx > w + lr || ly < -lr || ly > h + lr) return;
                 const g = ctx.createRadialGradient(lx, ly, lr * 0.04, lx, ly, lr);
                 g.addColorStop(0, rgba0);
-                if (rgbaMid) g.addColorStop(0.45, rgbaMid);
+                if (rgbaMid) g.addColorStop(0.42, rgbaMid);
                 g.addColorStop(1, 'rgba(0,0,0,0)');
                 ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
             };
-            drawGlow(runtime.player.x, runtime.player.y - 10, 145 + Math.sin(runtime.globalTime * 4) * 5, 'rgba(255, 204, 102, 0.20)', 'rgba(234, 128, 36, 0.08)');
-            drawGlow(coreX, coreY, 175 + Math.sin(runtime.globalTime * 3.5) * 6, 'rgba(56, 189, 248, 0.24)', 'rgba(14, 165, 233, 0.10)');
+            drawGlow(runtime.player.x, runtime.player.y - 10, 125 + Math.sin(runtime.globalTime * 4) * 5, 'rgba(255, 208, 110, 0.24)', 'rgba(217, 119, 6, 0.09)');
+            drawGlow(coreX, coreY, 155 + Math.sin(runtime.globalTime * 3.5) * 6, 'rgba(56, 189, 248, 0.32)', 'rgba(14, 165, 233, 0.14)');
             const bossEnraged = runtime.boss && runtime.boss.maxHp > 0 && (runtime.boss.hp / runtime.boss.maxHp) <= 0.45;
-            drawGlow(arenaX, arenaY, 165 + Math.sin(runtime.globalTime * 2.4) * 5, bossEnraged ? 'rgba(244, 63, 94, 0.16)' : 'rgba(52, 211, 153, 0.14)', bossEnraged ? 'rgba(251, 113, 133, 0.06)' : 'rgba(245, 158, 11, 0.05)');
+            drawGlow(arenaX, arenaY, 150 + Math.sin(runtime.globalTime * 2.4) * 5, bossEnraged ? 'rgba(244, 63, 94, 0.28)' : 'rgba(52, 211, 153, 0.24)', bossEnraged ? 'rgba(251, 113, 133, 0.10)' : 'rgba(245, 158, 11, 0.08)');
             for (const t of runtime.torches) {
                 const flick = Math.sin(runtime.globalTime * 10 + t.phase) * 7;
-                drawGlow(t.x, t.y - 10, 150 + flick, 'rgba(255, 186, 73, 0.26)', 'rgba(234, 88, 12, 0.12)');
+                drawGlow(t.x, t.y - 10, 135 + flick, 'rgba(255, 198, 92, 0.36)', 'rgba(234, 88, 12, 0.18)');
             }
             ctx.restore();
 
