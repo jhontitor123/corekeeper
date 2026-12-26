@@ -11,7 +11,7 @@ import { installTownBuildings } from './townBuildings.js?v=crown-buffs-1';
 import { installTownChat } from './townChat.js?v=qa-polish-1';
 import { installRender } from './render.js?v=mine-cam-2';
 import { installBridge } from './bridge.js?v=save-sync-hardening-1';
-import './cloud.js?v=server-actions-1';
+import './cloud.js?v=save-sync-hardening-1';
 
 const canvas = document.getElementById('gameCanvas');
 const lightCanvas = document.createElement('canvas');
