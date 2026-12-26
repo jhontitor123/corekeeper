@@ -1,7 +1,20 @@
 import { startTownRecall, cancelTownRecall } from './recall/recall.js';
 import { getPickaxeDurability } from './mining/durability.js';
-import { BLACKSMITH_STATION, CRAFTING_RECIPES, canUseBlacksmith } from './config/mechanics.js';
-import { createItemIconEl, appendCostChips, appendOutputChips } from './ui/itemIcons.js';
+import { BLACKSMITH_STATION, CRAFTING_RECIPES, BAR_KEYS, canUseBlacksmith } from './config/mechanics.js';
+import { createItemIconEl, getItemIconMeta, appendCostChips, appendOutputChips } from './ui/itemIcons.js';
+
+export const HUD_INVENTORY_GROUPS = Object.freeze({
+    ores: Object.freeze(['ore']),
+    bars: Object.freeze([...BAR_KEYS]),
+    materials: Object.freeze(['dirt', 'stone', 'gel']),
+    consumables: Object.freeze(['torches']),
+    trophies: Object.freeze(['crowns'])
+});
+
+export function formatHudCount(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
 
 export function createResetGuard({ onConfirm, onArmChange, timeoutMs = 6000 } = {}) {
     let armed = false;
@@ -266,10 +279,110 @@ export function installUi(runtime) {
         lastGateAtSmith = atSmith;
     };
 
+    // Persistent HUD inventory bar: Ores | divider | Bars | divider | preserved counters (in-place updates, zero rebuilds)
+    let hudInvReady = false;
+    const hudInvRefs = new Map();
+
+    function makeHudInvChip(key, existingCountEl) {
+        const meta = getItemIconMeta(key);
+        const item = document.createElement('div');
+        item.className = 'ck-hud-inv-item';
+        if (item.dataset) item.dataset.hudItem = key;
+        item.appendChild(createItemIconEl(key, { size: 16, title: meta.label }));
+
+        const countEl = existingCountEl || document.createElement('span');
+        if (!countEl.id) countEl.id = `hud-${key}`;
+        countEl.className = 'ck-hud-inv-count font-bold';
+        if (meta.accent && countEl.style) countEl.style.color = meta.accent;
+        item.appendChild(countEl);
+
+        const initialCount = 0;
+        countEl.textContent = String(initialCount);
+        item.title = `${meta.label}: ${initialCount}`;
+        return { item, countEl, meta };
+    }
+
+    function makeHudGroup(keys, groupName, existingMap) {
+        const group = document.createElement('div');
+        group.className = 'ck-hud-inv-group';
+        if (group.dataset) group.dataset.hudGroup = groupName;
+        for (const key of keys) {
+            const ref = makeHudInvChip(key, existingMap[key] || null);
+            hudInvRefs.set(key, ref);
+            group.appendChild(ref.item);
+        }
+        return group;
+    }
+
+    function makeHudDivider() {
+        const div = document.createElement('span');
+        div.className = 'ck-hud-divider';
+        if (typeof div.setAttribute === 'function') div.setAttribute('aria-hidden', 'true');
+        return div;
+    }
+
+    function ensureInventoryHUD() {
+        if (hudInvReady) return true;
+        const container = runtime.hudOre?.parentElement?.parentElement || null;
+        if (!container) return false;
+        hudInvReady = true;
+
+        const existingMap = {
+            dirt: runtime.hudDirt || null,
+            stone: runtime.hudStone || null,
+            ore: runtime.hudOre || null,
+            gel: runtime.hudGel || null,
+            torches: runtime.hudTorches || null,
+            crowns: runtime.hudCrowns || null
+        };
+
+        container.className = `${container.className || ''} ck-hud-inv-bar`.trim();
+        const nodes = [
+            makeHudGroup(HUD_INVENTORY_GROUPS.ores, 'ores', existingMap),
+            makeHudDivider(),
+            makeHudGroup(HUD_INVENTORY_GROUPS.bars, 'bars', existingMap),
+            makeHudDivider(),
+            makeHudGroup(HUD_INVENTORY_GROUPS.materials, 'materials', existingMap),
+            makeHudDivider(),
+            makeHudGroup(HUD_INVENTORY_GROUPS.consumables, 'consumables', existingMap),
+            makeHudDivider(),
+            makeHudGroup(HUD_INVENTORY_GROUPS.trophies, 'trophies', existingMap)
+        ];
+
+        if (typeof container.replaceChildren === 'function') {
+            container.replaceChildren(...nodes);
+        } else {
+            container.innerHTML = '';
+            for (const n of nodes) container.appendChild(n);
+        }
+        runtime.hudInvRefs = hudInvRefs;
+        return true;
+    }
+
+    function updateInventoryHUD() {
+        const inv = runtime.inventory && typeof runtime.inventory === 'object' ? runtime.inventory : {};
+        if (ensureInventoryHUD()) {
+            for (const [key, ref] of hudInvRefs.entries()) {
+                const count = formatHudCount(inv[key]);
+                ref.countEl.textContent = String(count);
+                ref.item.title = `${ref.meta.label}: ${count}`;
+                if (ref.item.classList && typeof ref.item.classList.toggle === 'function') {
+                    ref.item.classList.toggle('is-zero', count === 0);
+                }
+            }
+            return;
+        }
+        if (runtime.hudDirt) runtime.hudDirt.textContent = String(formatHudCount(inv.dirt));
+        if (runtime.hudStone) runtime.hudStone.textContent = String(formatHudCount(inv.stone));
+        if (runtime.hudOre) runtime.hudOre.textContent = String(formatHudCount(inv.ore));
+        if (runtime.hudGel) runtime.hudGel.textContent = String(formatHudCount(inv.gel));
+        if (runtime.hudTorches) runtime.hudTorches.textContent = String(formatHudCount(inv.torches));
+        if (runtime.hudCrowns) runtime.hudCrowns.textContent = String(formatHudCount(inv.crowns));
+    }
+
     runtime.updateHUD = function() {
 
-        runtime.hudDirt.textContent = runtime.inventory.dirt; runtime.hudStone.textContent = runtime.inventory.stone; runtime.hudOre.textContent = runtime.inventory.ore;
-        runtime.hudGel.textContent = runtime.inventory.gel; runtime.hudTorches.textContent = runtime.inventory.torches; runtime.hudCrowns.textContent = runtime.inventory.crowns;
+        updateInventoryHUD();
         runtime.hudPickaxe.textContent = runtime.PICKAXES[runtime.player.pickaxeTier].name;
         runtime.hudHpBar.style.width = `${Math.max(0, Math.min(100, (runtime.player.hp / runtime.player.maxHp) * 100))}%`;
         runtime.hudHpText.textContent = Math.ceil(runtime.player.hp);
