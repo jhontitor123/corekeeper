@@ -7,10 +7,13 @@ import {
     MAX_TOTAL_DAMAGE_REDUCTION,
     BLACKSMITH_STATION,
     canUseBlacksmith,
+    BUFF_STATION,
+    canUseBuffStation,
     hasResources,
     spendResources
-} from '../config/mechanics.js';
+} from '../config/mechanics.js?v=crown-buffs-2';
 import { isTxLocked, runEconomyTx } from '../sync/txGuard.js';
+import { grantCrownProgress } from '../progression/crown.js';
 
 export function normalizeTrinkets(rawOwned, rawEquipped) {
     const ownedTrinkets = {};
@@ -170,6 +173,29 @@ function applyActivateTimedBuff(state, buffId, nowMs = Date.now()) {
 }
 
 export function activateTimedBuff(state, buffId, nowMs = Date.now(), opts = undefined) {
+    const def = ACTIVE_BUFF_DEFS[buffId];
+    if (!def) return { ok: false, reason: 'invalid_buff' };
+    // Station-only blessings must be bought at the Town Buff Station, never via the Guild panel.
+    if (def.stationOnly) {
+        return { ok: false, reason: 'station_required', message: BUFF_STATION.message };
+    }
+    if (typeof opts?.commitSave === 'function') {
+        return runEconomyTx(state, (s) => applyActivateTimedBuff(s, buffId, nowMs), opts);
+    }
+    if (isTxLocked()) return { ok: false, reason: 'busy' };
+    return applyActivateTimedBuff(state, buffId, nowMs);
+}
+
+/**
+ * Buff Station (Town Hub) purchase: station-range gated, stationOnly offers only,
+ * routed through the shared economy mutex + commitSave/Firestore rev transaction.
+ */
+export function activateBuffStationBuff(state, buffId, nowMs = Date.now(), opts = undefined) {
+    const def = ACTIVE_BUFF_DEFS[buffId];
+    if (!def || !def.stationOnly) return { ok: false, reason: 'invalid_buff' };
+    if (!canUseBuffStation(state)) {
+        return { ok: false, reason: 'station_required', message: BUFF_STATION.message };
+    }
     if (typeof opts?.commitSave === 'function') {
         return runEconomyTx(state, (s) => applyActivateTimedBuff(s, buffId, nowMs), opts);
     }
@@ -196,26 +222,68 @@ export async function performRoyalOffering(state, offeringId, { nowMs = Date.now
         spendResources(s.inventory, offering.cost);
         const expiresAt = Math.min(now + MAX_ACTIVE_BUFF_DURATION_MS, Math.round(now + offering.durationSec * 1000));
         s.activeBuffs[offering.buffId] = { expiresAt };
+        // Each paid offering grants Crown progression once; txGuard rolls this back with the rest on conflict.
+        const crown = grantCrownProgress(s, 'offering');
+        s.syncBuffEffects?.();
         return {
             ok: true,
             offeringId,
             buffId: offering.buffId,
             expiresAt,
-            cost: { ...offering.cost }
+            cost: { ...offering.cost },
+            crown: {
+                granted: crown.granted === true,
+                capped: crown.capped === true,
+                amount: crown.amount || 0,
+                previousRank: crown.previousRank,
+                rank: crown.rank,
+                progress: crown.progress,
+                rankedUp: crown.rankedUp === true
+            }
         };
     }, { commitSave, expectedRevision, revision });
 }
 
 export function getActiveBuffMiningSpeedMult(state, nowMs = Date.now()) {
     let mult = 1.0;
-    if (isActiveBuffValid(state, 'mining_frenzy', nowMs)) {
-        mult = Math.max(mult, ACTIVE_BUFF_DEFS.mining_frenzy.miningSpeedMult);
+    for (const id of Object.keys(ACTIVE_BUFF_DEFS)) {
+        const def = ACTIVE_BUFF_DEFS[id];
+        if (Number.isFinite(def.miningSpeedMult) && isActiveBuffValid(state, id, nowMs)) {
+            mult = Math.max(mult, def.miningSpeedMult);
+        }
     }
     // Preserve compatibility with legacy Crown buff (`miningBoost`)
     if ((state?.buffs?.miningBoost?.remainingSec || 0) > 0) {
         mult = Math.max(mult, state?.BUFF_DEFS?.miningBoost?.miningSpeedMult || 1.5);
     }
     return mult;
+}
+
+export function getActiveBuffMaxHpBonus(state, nowMs = Date.now()) {
+    let total = 0;
+    for (const id of Object.keys(ACTIVE_BUFF_DEFS)) {
+        const bonus = Number(ACTIVE_BUFF_DEFS[id].maxHpBonus);
+        if (Number.isFinite(bonus) && bonus > 0 && isActiveBuffValid(state, id, nowMs)) total += bonus;
+    }
+    return total;
+}
+
+export function getActiveBuffRegenPerSec(state, nowMs = Date.now()) {
+    let total = 0;
+    for (const id of Object.keys(ACTIVE_BUFF_DEFS)) {
+        const regen = Number(ACTIVE_BUFF_DEFS[id].regenPerSec);
+        if (Number.isFinite(regen) && regen > 0 && isActiveBuffValid(state, id, nowMs)) total += regen;
+    }
+    return total;
+}
+
+export function getActiveBuffDropChanceBonus(state, nowMs = Date.now()) {
+    let total = 0;
+    for (const id of Object.keys(ACTIVE_BUFF_DEFS)) {
+        const bonus = Number(ACTIVE_BUFF_DEFS[id].dropChanceBonus);
+        if (Number.isFinite(bonus) && bonus > 0 && isActiveBuffValid(state, id, nowMs)) total += bonus;
+    }
+    return total;
 }
 
 /**

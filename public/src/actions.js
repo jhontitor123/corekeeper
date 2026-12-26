@@ -3,9 +3,12 @@ import {
     DURABILITY_LOSS_PER_BREAK,
     FURNACE_STATION,
     BLACKSMITH_STATION,
+    BUFF_STATION,
+    ACTIVE_BUFF_DEFS,
     canUseFurnace,
-    canUseBlacksmith
-} from './config/mechanics.js';
+    canUseBlacksmith,
+    canUseBuffStation
+} from './config/mechanics.js?v=crown-buffs-2';
 import { consumePickaxeDurability, getEffectiveMiningSpeed } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
 import { ascendPickaxe, temperPickaxe } from './crafting/upgrade.js';
@@ -14,9 +17,12 @@ import {
     calculateIncomingDamage,
     pruneExpiredActiveBuffs,
     equipTrinket,
-    unequipTrinket
+    unequipTrinket,
+    activateBuffStationBuff,
+    getActiveBuffDropChanceBonus
 } from './combat/trinkets.js';
 import { shouldSpawnBossMinions, consumeBossSpawnThreshold, resetBossFight, updateBossLeash } from './combat/kingSlime.js';
+import { grantCrownProgress, getCrownDropChanceBonus } from './progression/crown.js';
 import { cancelTownRecall, stepTownRecall } from './recall/recall.js';
 import { recordBountyProgress } from './sync/dailyBounty.js';
 import {
@@ -135,6 +141,8 @@ export function installActions(runtime) {
                 if (rects.some(([l, t, rr, b]) => x + r > l && x - r < rr && y + r > t && y - r < b)) return true;
                 // Central core crystal obstacle.
                 if (Math.hypot((x - 480) / 48, (y - 285) / 42) < 1.0) return true;
+                // Buff Station pedestal obstacle (near the Core, non-overlapping with Core/Guild).
+                if (Math.hypot(x - BUFF_STATION.x, y - BUFF_STATION.y) < BUFF_STATION.collideRadius + r) return true;
                 // Elliptical water moat around the circular rune plaza; keep bridges & stairs open.
                 const moatDist = Math.hypot((x - 480) / 182, (y - 315) / 118);
                 const water = moatDist > 1.0 && moatDist < 1.38 && y > 235 && y < 485;
@@ -203,6 +211,22 @@ export function installActions(runtime) {
             return { ok: false, reason: 'furnace_required', message: FURNACE_STATION.message };
         }
         return claimSmeltedBars(runtime, opts);
+    };
+
+    // Action-boundary Buff Station guard (same pattern as Furnace/Blacksmith).
+    runtime.canUseBuffStation = function() {
+        return canUseBuffStation(runtime);
+    };
+
+    runtime.tryActivateBuffStationBuff = async function(buffId, opts = {}) {
+        if (!canUseBuffStation(runtime)) {
+            runtime.showToast?.(BUFF_STATION.message);
+            return { ok: false, reason: 'station_required', message: BUFF_STATION.message };
+        }
+        const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+        const res = await activateBuffStationBuff(runtime, buffId, nowMs, opts);
+        if (res?.ok) runtime.syncBuffEffects?.();
+        return res;
     };
 
     runtime.canUseBlacksmith = function() {
@@ -307,14 +331,24 @@ export function installActions(runtime) {
     };
 
     runtime.defeatBoss = function() {
-
+        // Idempotent once per fight: the boss reference is cleared before any reward or progression is granted.
+        if (!runtime.boss) return null;
         const bx = runtime.boss.x, by = runtime.boss.y; runtime.boss = null;
         runtime.bossHud.classList.add('hidden'); runtime.bossShieldBadge.classList.add('hidden'); runtime.hudCompass.classList.add('hidden');
         runtime.inventory.crowns++; runtime.inventory.gel += 12; runtime.inventory.ore += 8; runtime.SFX.victory();
         recordBountyProgress(runtime, 'king_slime', 1, Date.now());
+        const crownRes = grantCrownProgress(runtime, 'boss');
+        runtime.syncBuffEffects?.();
         runtime.spawnParticles(bx, by, '#34d399', 36, 1.8); runtime.spawnParticles(bx, by, '#facc15', 24, 1.6);
         runtime.spawnDropText(bx, by - 24, '+12 Gel  +8 Ore', '#facc15'); runtime.spawnDropText(bx, by - 44, '👑 CROWN TROPHY!', '#fde047');
-        runtime.camera.shake = 10; runtime.updateHUD(); runtime.showToast('🎉 VICTORY! King Slime Defeated! (+👑 Crown)', 3500);
+        if (crownRes?.granted) {
+            runtime.spawnDropText(bx, by - 64, crownRes.rankedUp ? `CROWN RANK ${crownRes.rank}!` : `+${crownRes.amount} Crown Progress`, '#fde047');
+        }
+        runtime.camera.shake = 10; runtime.updateHUD();
+        runtime.showToast(crownRes?.rankedUp
+            ? `🎉 VICTORY! King Slime Defeated! Crown Rank ${crownRes.rank}!`
+            : '🎉 VICTORY! King Slime Defeated! (+👑 Crown)', 3500);
+        return crownRes;
 
     };
 
@@ -380,8 +414,12 @@ export function installActions(runtime) {
             if (runtime.mpState.scene === 'menu') return;
             if (runtime.updateBuffs) runtime.updateBuffs(dt);
             const expiredActive = pruneExpiredActiveBuffs(runtime.activeBuffs, Date.now());
-            if (expiredActive.length > 0 && runtime.showToast) {
-                runtime.showToast(`Buff expired: ${expiredActive.join(', ')}`);
+            if (expiredActive.length > 0) {
+                runtime.syncBuffEffects?.();
+                runtime.updateHUD?.();
+                if (runtime.showToast) {
+                    runtime.showToast(`Buff expired: ${expiredActive.map(id => ACTIVE_BUFF_DEFS[id]?.label || id).join(', ')}`);
+                }
             }
             if (runtime.player.iFrames > 0) runtime.player.iFrames = Math.max(0, runtime.player.iFrames - dt);
             if (runtime.player.attackCooldown > 0) runtime.player.attackCooldown = Math.max(0, runtime.player.attackCooldown - dt);
@@ -447,7 +485,8 @@ export function installActions(runtime) {
                         const killSlime = (s, wasMinion) => {
                             const idx = runtime.slimes.indexOf(s);
                             if (idx !== -1) runtime.slimes.splice(idx, 1);
-                            const gel = 1 + (Math.random() < 0.4 ? 1 : 0);
+                            const dropBonus = getCrownDropChanceBonus(runtime) + getActiveBuffDropChanceBonus(runtime, Date.now());
+                            const gel = 1 + (Math.random() < Math.min(0.95, 0.4 + dropBonus) ? 1 : 0);
                             runtime.inventory.gel += gel; runtime.SFX.slimeDefeat(); runtime.spawnParticles(s.x, s.y, wasMinion ? '#6ee7b7' : '#10b981', 16);
                             recordBountyProgress(runtime, 'slime_slayer', 1, Date.now());
                             runtime.spawnDropText(s.x, s.y - 10, `+${gel} Slime Gel`, '#34d399'); runtime.updateHUD();
@@ -502,12 +541,20 @@ export function installActions(runtime) {
                         if (durRes.justBroke) {
                             runtime.showToast('Pickaxe durability hit 0! Slowed until repaired at Blacksmith.');
                         }
-                        if (type === runtime.TILE.DIRT || type === runtime.TILE.CLAY_WALL) { runtime.inventory.dirt++; runtime.spawnDropText(cx, cy, type === runtime.TILE.CLAY_WALL ? '+1 Clay' : '+1 Dirt', '#d6a27e'); }
-                        else if (type === runtime.TILE.STONE) { runtime.inventory.stone++; runtime.spawnDropText(cx, cy, '+1 Stone', '#cbd5e1'); }
-                        else if (type === runtime.TILE.COPPER || type === runtime.TILE.GOLD || type === runtime.TILE.CRYSTAL) {
-                            runtime.inventory.ore++;
+                        // Passive Crown rank + Core Fortune drop bonus: one extra bonus resource roll per break.
+                        const dropChance = Math.min(0.9, getCrownDropChanceBonus(runtime) + getActiveBuffDropChanceBonus(runtime, Date.now()));
+                        const gotBonusDrop = dropChance > 0 && Math.random() < dropChance;
+                        const bonusSuffix = gotBonusDrop ? ' (+1 bonus)' : '';
+                        if (type === runtime.TILE.DIRT || type === runtime.TILE.CLAY_WALL) {
+                            runtime.inventory.dirt += gotBonusDrop ? 2 : 1;
+                            runtime.spawnDropText(cx, cy, `${type === runtime.TILE.CLAY_WALL ? '+1 Clay' : '+1 Dirt'}${bonusSuffix}`, '#d6a27e');
+                        } else if (type === runtime.TILE.STONE) {
+                            runtime.inventory.stone += gotBonusDrop ? 2 : 1;
+                            runtime.spawnDropText(cx, cy, `+1 Stone${bonusSuffix}`, '#cbd5e1');
+                        } else if (type === runtime.TILE.COPPER || type === runtime.TILE.GOLD || type === runtime.TILE.CRYSTAL) {
+                            runtime.inventory.ore += gotBonusDrop ? 2 : 1;
                             if (type === runtime.TILE.CRYSTAL) recordBountyProgress(runtime, 'crystal_ore', 1, Date.now());
-                            runtime.spawnDropText(cx, cy, type === runtime.TILE.CRYSTAL ? '+1 Crystal Ore' : (type === runtime.TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore'), type === runtime.TILE.CRYSTAL ? '#38bdf8' : '#facc15');
+                            runtime.spawnDropText(cx, cy, `${type === runtime.TILE.CRYSTAL ? '+1 Crystal Ore' : (type === runtime.TILE.GOLD ? '+1 Gold Ore' : '+1 Copper Ore')}${bonusSuffix}`, type === runtime.TILE.CRYSTAL ? '#38bdf8' : '#facc15');
                         }
                         runtime.SFX.mineBreak(); runtime.spawnParticles(cx, cy, data.oreColor || data.topColor, 14);
                         runtime.setTile(tx, ty, Math.hypot(tx - Math.floor(runtime.MAP_W / 2), ty - Math.floor(runtime.MAP_H / 2)) > runtime.BIOME2_RADIUS ? runtime.TILE.CLAY_FLOOR : runtime.TILE.FLOOR);

@@ -6,6 +6,7 @@ import {
     CRAFTING_RECIPES,
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
+    CROWN_PROGRESSION,
     ROYAL_OFFERING_DEFS,
     DAILY_BOUNTY_DEFS,
     DAILY_BOUNTY_IDS,
@@ -16,13 +17,15 @@ import {
     BAR_KEYS,
     FURNACE_STATION,
     BLACKSMITH_STATION,
+    BUFF_STATION,
     canUseFurnace,
     canUseBlacksmith
-} from './config/mechanics.js';
+} from './config/mechanics.js?v=crown-buffs-2';
 import { getPickaxeDurability } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
 import { startSmelt, claimSmeltedBars, getSmeltQueueSummary } from './crafting/smelter.js';
-import { equipTrinket, unequipTrinket, activateTimedBuff, performRoyalOffering, isActiveBuffValid } from './combat/trinkets.js';
+import { equipTrinket, unequipTrinket, activateTimedBuff, activateBuffStationBuff, performRoyalOffering, isActiveBuffValid } from './combat/trinkets.js';
+import { getCrownProgressSummary } from './progression/crown.js';
 import { ensureCurrentDailyBounty, claimDailyBounty } from './sync/dailyBounty.js';
 import {
     createItemIconEl,
@@ -62,6 +65,16 @@ export const BUFF_DEFS = {
 };
 
 export const TOWN_BUILDINGS = [
+    {
+        id: 'buff_station',
+        name: 'BUFF STATION',
+        shortLabel: 'Buff Station',
+        icon: '⚡',
+        subtitle: 'Core Blessings & Timed Buffs',
+        x: BUFF_STATION.x, y: BUFF_STATION.y, radius: BUFF_STATION.radius,
+        markerX: BUFF_STATION.x, markerY: BUFF_STATION.y - 8,
+        ringColor: BUFF_STATION.ringColor
+    },
     {
         id: 'furnace',
         name: 'FURNACE',
@@ -141,6 +154,7 @@ export function installTownBuildings(runtime) {
     runtime.TOWN_BUILDINGS = TOWN_BUILDINGS;
     runtime.PICKAXE_RECIPES = PICKAXE_RECIPES;
     runtime.BUFF_DEFS = BUFF_DEFS;
+    runtime.ACTIVE_BUFF_DEFS = ACTIVE_BUFF_DEFS;
     if (!runtime.buffs || typeof runtime.buffs !== 'object') runtime.buffs = {};
     if (!Number.isFinite(runtime.player.baseMaxHp) || runtime.player.baseMaxHp <= 0) {
         runtime.player.baseMaxHp = Number.isFinite(runtime.player.maxHp) && runtime.player.maxHp > 0 ? runtime.player.maxHp : 100;
@@ -159,14 +173,23 @@ export function installTownBuildings(runtime) {
     runtime.syncBuffEffects = function() {
         const base = Number.isFinite(runtime.player.baseMaxHp) && runtime.player.baseMaxHp > 0 ? runtime.player.baseMaxHp : 100;
         const vitalityActive = (runtime.buffs?.vitality?.remainingSec || 0) > 0;
-        const targetMax = base + (vitalityActive ? BUFF_DEFS.vitality.maxHpBonus : 0);
+        const crownRank = Math.max(0, Math.min(CROWN_PROGRESSION.maxRank, Math.floor(Number(runtime.crownRank) || 0)));
+        let activeBonus = 0;
+        for (const [id, def] of Object.entries(ACTIVE_BUFF_DEFS)) {
+            if (def.maxHpBonus && isActiveBuffValid(runtime, id, Date.now())) activeBonus += def.maxHpBonus;
+        }
+        const targetMax = base + (vitalityActive ? BUFF_DEFS.vitality.maxHpBonus : 0) + crownRank * CROWN_PROGRESSION.maxHpBonusPerRank + activeBonus;
         runtime.player.maxHp = targetMax;
         if (runtime.player.hp > targetMax) runtime.player.hp = targetMax;
         if (runtime.player.hp <= 0) runtime.player.hp = 1;
     };
 
     runtime.getMiningSpeedMultiplier = function() {
-        return (runtime.buffs?.miningBoost?.remainingSec || 0) > 0 ? BUFF_DEFS.miningBoost.miningSpeedMult : 1.0;
+        let mult = (runtime.buffs?.miningBoost?.remainingSec || 0) > 0 ? BUFF_DEFS.miningBoost.miningSpeedMult : 1.0;
+        for (const [id, def] of Object.entries(ACTIVE_BUFF_DEFS)) {
+            if (def.miningSpeedMult && isActiveBuffValid(runtime, id, Date.now())) mult = Math.max(mult, def.miningSpeedMult);
+        }
+        return mult;
     };
 
     runtime.activateBuff = function(buffId) {
@@ -189,7 +212,7 @@ export function installTownBuildings(runtime) {
         runtime.updateHUD?.();
         runtime.renderBuffHUD?.();
         runtime.showToast(wasActive ? `${def.label} refreshed (3:00)!` : `${def.label} activated (3:00)!`);
-        if (runtime.townUI.activeBuildingId === 'guild') runtime.renderBuildingPanel();
+        if (runtime.townUI.activeBuildingId === 'guild' || runtime.townUI.activeBuildingId === 'buff_station') runtime.renderBuildingPanel();
         return true;
     };
 
@@ -330,6 +353,21 @@ export function installTownBuildings(runtime) {
                 runtime.showToast?.(`${BUFF_DEFS[id].label} expired.`);
             } else {
                 activeSig += `${id}:${Math.ceil(entry.remainingSec)},`;
+            }
+        }
+        for (const [id, def] of Object.entries(ACTIVE_BUFF_DEFS)) {
+            const entry = runtime.activeBuffs?.[id];
+            if (!entry) continue;
+            const remaining = (Number(entry.expiresAt) - Date.now()) / 1000;
+            if (!Number.isFinite(remaining) || remaining <= 0) {
+                delete runtime.activeBuffs[id];
+                expiredAny = true;
+                runtime.showToast?.(`${def.label} expired.`);
+                continue;
+            }
+            activeSig += `${id}:${Math.ceil(remaining)},`;
+            if (def.regenPerSec && runtime.player.hp > 0 && runtime.player.hp < runtime.player.maxHp) {
+                runtime.player.hp = Math.min(runtime.player.maxHp, runtime.player.hp + def.regenPerSec * dt);
             }
         }
         if (expiredAny) {
@@ -981,6 +1019,42 @@ export function installTownBuildings(runtime) {
                     if (runtime.townUI && runtime.townUI.activeBuildingId === 'shop') runtime.renderBuildingPanel();
                 }
             }));
+        } else if (id === 'buff_station') {
+            const crown = getCrownProgressSummary(runtime);
+            const summary = document.createElement('div');
+            summary.className = 'town-info-box rounded-lg p-2.5 text-[11px]';
+            summary.textContent = crown.atMax
+                ? `Crown Rank ${crown.rank} (MAX) · +${crown.maxHpBonus} Max HP · +${Math.round(crown.miningSpeedBonus * 100)}% mining · +${Math.round(crown.dropBonus * 100)}% drops`
+                : `Crown Rank ${crown.rank} · Progress ${crown.progress}/${crown.progressToNext} · Boss victories and Royal Offerings advance your rank.`;
+            panelBody.appendChild(summary);
+            const header = document.createElement('div');
+            header.className = 'font-bold text-[10px] uppercase tracking-wider town-muted mt-1';
+            header.textContent = 'Core Blessings';
+            panelBody.appendChild(header);
+            for (const def of Object.values(ACTIVE_BUFF_DEFS).filter(item => item.stationOnly)) {
+                const active = isActiveBuffValid(runtime, def.id, Date.now());
+                const affordable = hasResources(runtime.inventory, def.cost);
+                panelBody.appendChild(createActionRow({
+                    iconKey: def.id, title: def.label, sub: def.stats,
+                    costMap: def.cost, outputMap: { [def.id]: 1 }, outputPrefix: '→ ', inventory: runtime.inventory,
+                    badge: active ? formatTimer((runtime.activeBuffs[def.id].expiresAt - Date.now()) / 1000) : (affordable ? 'ACTIVATE' : 'NEED'),
+                    badgeClass: (affordable ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = runtime.tryActivateBuffStationBuff
+                            ? await runtime.tryActivateBuffStationBuff(def.id, { commitSave })
+                            : await activateBuffStationBuff(runtime, def.id, Date.now(), { commitSave });
+                        if (res?.ok) { runtime.SFX?.heal?.(); runtime.showToast?.(`${def.label} active!`); }
+                        else if (res?.reason === 'insufficient_resources') runtime.showToast?.(`Need ${def.costText}!`);
+                        else if (res?.reason === 'conflict') runtime.showToast?.('Blessing cancelled — cloud save newer.');
+                        else if (res?.reason === 'station_required') runtime.showToast?.(BUFF_STATION.message);
+                        else if (res?.reason === 'busy') runtime.showToast?.('Another transaction is in progress.');
+                        runtime.updateHUD?.();
+                        if (runtime.townUI.activeBuildingId === 'buff_station') runtime.renderBuildingPanel();
+                    }
+                }));
+            }
         } else if (id === 'guild') {
             const portal = runtime.TOWN_PORTAL || { x: 480, y: 158 };
             const hint = getDirectionHint(runtime.player.x, runtime.player.y, portal.x, portal.y);
@@ -1075,7 +1149,7 @@ export function installTownBuildings(runtime) {
                     onClick: async () => {
                         const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
                         const res = await activateTimedBuff(runtime, def.id, Date.now(), { commitSave });
-                        if (res.ok) { runtime.SFX.heal(); runtime.showToast(`${def.label} active!`); }
+                        if (res.ok) { runtime.syncBuffEffects?.(); runtime.SFX.heal(); runtime.showToast(`${def.label} active!`); }
                         else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${def.costText}!`);
                         else if (res.reason === 'conflict') runtime.showToast('Activation cancelled — cloud save newer.');
                         else if (res.reason === 'busy') runtime.showToast('Another transaction is in progress.');

@@ -10,6 +10,20 @@ export const TRINKET_SLOT_COUNT = 2;
 export const MAX_TEMPER_LEVEL = 2;
 export const MAX_EFFECTIVE_MINING_SPEED_FACTOR = 16.0;
 
+// Crown Progression (Stage 3): one centralized balance sheet for passive rank bonuses.
+// Rank is earned from King Slime defeats and Royal Offerings (see progression/crown.js).
+// Firestore rules mirror these bounds: crownRank in [0, maxRank] and
+// crownProgress in [0, progressPerRank - 1] (crownProgress must be 0 at max rank).
+export const CROWN_PROGRESSION = {
+    maxRank: 10,
+    progressPerRank: 3,
+    progressPerBossDefeat: 1,
+    progressPerRoyalOffering: 1,
+    maxHpBonusPerRank: 5,
+    miningSpeedBonusPerRank: 0.03,
+    dropBonusPerRank: 0.02
+};
+
 // Smelted bar inventory keys & timestamp-based Furnace queue limits.
 export const BAR_KEYS = ['copperBar', 'slimeAlloy', 'goldBar', 'crystalBar'];
 export const SMELT_MAX_JOBS = 6;
@@ -191,6 +205,49 @@ export const ACTIVE_BUFF_DEFS = {
         damageReduction: 0.35,
         extraIFramesSec: 0.45,
         auraColor: '103, 232, 249'
+    },
+    // Buff Station-only offers (stationOnly: true). Bought beside the Town Core via
+    // activateBuffStationBuff() -> txGuard -> commitSave -> Firestore runTransaction/rev flow.
+    // All effects are modest, timestamp-based (expiresAt) and clamped to MAX_ACTIVE_BUFF_DURATION_MS.
+    core_haste: {
+        id: 'core_haste',
+        label: 'Core Haste',
+        shortLabel: 'Haste',
+        icon: '💨',
+        stats: '+35% Mining Speed | 4:00',
+        cost: { crowns: 1, ore: 3 },
+        costText: '1 Crown, 3 Ore',
+        durationSec: 240,
+        miningSpeedMult: 1.35,
+        auraColor: '250, 204, 21',
+        stationOnly: true
+    },
+    royal_vigor: {
+        id: 'royal_vigor',
+        label: 'Royal Vigor',
+        shortLabel: 'Vigor',
+        icon: '💗',
+        stats: '+40 Max HP & +1.5 HP/s Regen | 4:00',
+        cost: { crowns: 1, gel: 4 },
+        costText: '1 Crown, 4 Gel',
+        durationSec: 240,
+        maxHpBonus: 40,
+        regenPerSec: 1.5,
+        auraColor: '244, 114, 182',
+        stationOnly: true
+    },
+    core_fortune: {
+        id: 'core_fortune',
+        label: 'Core Fortune',
+        shortLabel: 'Fortune',
+        icon: '🍀',
+        stats: '+15% Drop Chance | 5:00',
+        cost: { crowns: 1, stone: 3, gel: 2 },
+        costText: '1 Crown, 3 Stone, 2 Gel',
+        durationSec: 300,
+        dropChanceBonus: 0.15,
+        auraColor: '74, 222, 128',
+        stationOnly: true
     }
 };
 
@@ -221,7 +278,39 @@ export const BLACKSMITH_STATION = {
     message: 'Visit the Blacksmith in Town to craft, repair, or manage trinkets.'
 };
 
+// Buff Station: interactive landmark near the central Core/Altar in Town.
+// Geometry is checked in the comment on every coordinate:
+// - inside the rune plaza (moat ellipse ((586-480)/182)^2 + ((344-315)/118)^2 = 0.40 < 1)
+// - clear of the Core obstacle ellipse (nearest Core point ~75px away > collideRadius 24)
+// - clear of other stations: Guild (614,216,r56) is ~131px away (> 56+48 = 104);
+//   Inn (252,405,r56) and Shop (788,356,r56) are far outside both radii.
+// baseY = y + footOffset is the Y-sort anchor (players use footY = y + 10).
+export const BUFF_STATION = {
+    id: 'buff_station',
+    name: 'BUFF STATION',
+    shortLabel: 'Buff Station',
+    icon: '⚡',
+    x: 586,
+    y: 344,
+    radius: 48,
+    collideRadius: 24,
+    footOffset: 14,
+    ringColor: '250, 204, 21',
+    message: 'Visit the Buff Station beside the Core in Town to buy timed buffs.'
+};
+
+export function isWithinBuffStationRange(x, y, station = BUFF_STATION) {
+    if (!Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;
+    return Math.hypot(Number(x) - station.x, Number(y) - station.y) <= station.radius;
+}
+
+export function canUseBuffStation(stateOrRuntime, station = BUFF_STATION) {
+    if (!stateOrRuntime || stateOrRuntime.mpState?.scene !== 'town') return false;
+    return isWithinBuffStationRange(stateOrRuntime.player?.x, stateOrRuntime.player?.y, station);
+}
+
 export const STATION_REQUIREMENTS = {
+    activateBuffStationBuff: 'buff_station',
     startSmelt: 'furnace',
     claimSmeltedBars: 'furnace',
     craftPickaxe: 'blacksmith',

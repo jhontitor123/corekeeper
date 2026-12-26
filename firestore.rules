@@ -126,13 +126,17 @@ service cloud.firestore {
       return d.keys().hasOnly([
           'version', 'savedAt', 'uid', 'rev', 'inventory', 'player', 'buffs', 'activeBuffs',
           'pickaxeTemper', 'pickaxeDurability', 'ownedTrinkets', 'equippedTrinkets', 'dailyBounty',
-          'smelterState', 'stash', 'foodBuff', 'torches', 'arenaCenter', 'mapW', 'mapH', 'mapData',
+          'smelterState', 'stash', 'foodBuff', 'crownRank', 'crownProgress', 'torches', 'arenaCenter', 'mapW', 'mapH', 'mapData',
           'tileSeedData', 'boss'
         ])
         && d.get('version', 2) is int && d.get('version', 2) == 2
         && d.get('savedAt', 0) is int && d.get('savedAt', 0) >= 0
         && (!('uid' in d) || (d.uid is string && d.uid == request.auth.uid))
         && (!('rev' in d) || (d.rev is int && d.rev >= 1))
+        && d.get('crownRank', 0) is int && d.get('crownRank', 0) >= 0 && d.get('crownRank', 0) <= 10
+        && d.get('crownProgress', 0) is int && d.get('crownProgress', 0) >= 0
+        && d.get('crownProgress', 0) < 3
+        && (d.get('crownRank', 0) < 10 || d.get('crownProgress', 0) == 0)
         && validInventory(d.get('inventory', {}))
         && validPlayer(d.get('player', {}))
         && validStash(d.get('stash', {}))

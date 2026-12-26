@@ -1,9 +1,10 @@
 import { normalizePickaxeDurability, normalizePickaxeTemper } from './mining/durability.js';
-import { normalizeTrinkets, normalizeActiveBuffs } from './combat/trinkets.js';
+import { normalizeTrinkets, normalizeActiveBuffs, getActiveBuffMaxHpBonus } from './combat/trinkets.js';
 import { normalizeDailyBounty } from './sync/dailyBounty.js';
 import { normalizeSmelterState } from './crafting/smelter.js';
 import { normalizeFoodBuff } from './combat/foodBuff.js';
 import { normalizeStash } from './economy/lobbyDeposit.js';
+import { normalizeCrownProgression, getCrownMaxHpBonus } from './progression/crown.js';
 import { BOSS_CONFIG, BAR_KEYS, TRINKET_SLOT_COUNT } from './config/mechanics.js';
 
 export function installBridge(runtime) {
@@ -57,8 +58,10 @@ export function installBridge(runtime) {
             const baseMaxHp = Number.isFinite(runtime.player.baseMaxHp) && runtime.player.baseMaxHp > 0 ? runtime.player.baseMaxHp : 100;
             const safeTier = runtime.PICKAXES?.[runtime.player.pickaxeTier] ? runtime.player.pickaxeTier : 'wood';
             const normTrinkets = normalizeTrinkets(runtime.ownedTrinkets, runtime.equippedTrinkets);
+            const crown = normalizeCrownProgression(runtime.crownRank, runtime.crownProgress);
             return {
                 version: 2, savedAt, uid, inventory: { ...runtime.inventory },
+                crownRank: crown.rank, crownProgress: crown.progress,
                 player: {
                     x: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.x : (runtime.mpState.mineBackupPos?.x ?? (runtime.MAP_W / 2) * runtime.TILE_SIZE)),
                     y: Math.round(runtime.mpState.scene === 'mine' ? runtime.player.y : (runtime.mpState.mineBackupPos?.y ?? (runtime.MAP_H / 2 + 2) * runtime.TILE_SIZE)),
@@ -121,6 +124,9 @@ export function installBridge(runtime) {
                 const nowMs = Date.now();
                 runtime.buffs = deserializeBuffs(data.buffs, nowMs);
                 runtime.activeBuffs = normalizeActiveBuffs(data.activeBuffs, nowMs);
+                const crown = normalizeCrownProgression(data.crownRank, data.crownProgress);
+                runtime.crownRank = crown.rank;
+                runtime.crownProgress = crown.progress;
                 runtime.pickaxeTemper = normalizePickaxeTemper(data.pickaxeTemper);
                 runtime.pickaxeDurability = normalizePickaxeDurability(data.pickaxeDurability, runtime.pickaxeTemper);
                 const trinkets = normalizeTrinkets(data.ownedTrinkets, data.equippedTrinkets);
@@ -145,7 +151,9 @@ export function installBridge(runtime) {
                     const baseMax = (Number.isFinite(data.player.maxHp) && data.player.maxHp > 0) ? Math.round(data.player.maxHp) : 100;
                     runtime.player.baseMaxHp = baseMax;
                     const vitalityBonus = (runtime.buffs.vitality?.remainingSec || 0) > 0 ? (runtime.BUFF_DEFS?.vitality?.maxHpBonus || 30) : 0;
-                    runtime.player.maxHp = baseMax + vitalityBonus;
+                    const crownMaxHpBonus = getCrownMaxHpBonus(runtime);
+                    const activeMaxHpBonus = getActiveBuffMaxHpBonus(runtime, nowMs);
+                    runtime.player.maxHp = baseMax + vitalityBonus + crownMaxHpBonus + activeMaxHpBonus;
                     runtime.player.hp = Math.max(1, Math.min(runtime.player.maxHp, Number.isFinite(data.player.hp) ? data.player.hp : runtime.player.maxHp));
                     runtime.player.pickaxeTier = runtime.PICKAXES[data.player.pickaxeTier] ? data.player.pickaxeTier : 'wood';
                     runtime.player.knockVx = 0; runtime.player.knockVy = 0; runtime.player.iFrames = 0;

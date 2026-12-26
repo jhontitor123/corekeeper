@@ -1447,7 +1447,8 @@ export function installRender(runtime) {
         // Subtle pulsing buff auras around the player
         const miningBuff = (runtime.buffs?.miningBoost?.remainingSec || 0) > 0;
         const vitalityBuff = (runtime.buffs?.vitality?.remainingSec || 0) > 0;
-        if (miningBuff || vitalityBuff) {
+        const timedBuffs = Object.values(runtime.ACTIVE_BUFF_DEFS || {}).filter(def => (Number(runtime.activeBuffs?.[def.id]?.expiresAt) || 0) > Date.now());
+        if (miningBuff || vitalityBuff || timedBuffs.length) {
             const p = 0.5 + 0.5 * Math.sin(runtime.globalTime * 4.5);
             runtime.ctx.save();
             if (vitalityBuff) {
@@ -1462,6 +1463,13 @@ export function installRender(runtime) {
                 runtime.ctx.lineWidth = 1.8;
                 runtime.ctx.beginPath();
                 runtime.ctx.ellipse(pxp, pyp + 9, 14 + p * 2, 6.5 + p, 0, 0, Math.PI * 2);
+                runtime.ctx.stroke();
+            }
+            for (const def of timedBuffs) {
+                runtime.ctx.strokeStyle = `rgba(${def.auraColor || '250, 204, 21'}, ${(0.24 + p * 0.2).toFixed(2)})`;
+                runtime.ctx.lineWidth = 1.5;
+                runtime.ctx.beginPath();
+                runtime.ctx.ellipse(pxp, pyp + 9, 20 + p * 3, 10 + p * 1.6, 0, 0, Math.PI * 2);
                 runtime.ctx.stroke();
             }
             runtime.ctx.restore();

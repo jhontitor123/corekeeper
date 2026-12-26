@@ -14,6 +14,7 @@ import {
 } from '../config/mechanics.js';
 import { getTrinketMiningSpeedBonus, getActiveBuffMiningSpeedMult } from '../combat/trinkets.js';
 import { getFoodBuffMiningSpeedMult } from '../combat/foodBuff.js';
+import { getCrownMiningSpeedMult } from '../progression/crown.js';
 
 /**
  * Backward-compatible normalization of per-pickaxe temper levels (integer 0..2).
@@ -131,7 +132,8 @@ export function consumePickaxeDurability(state, tier = state?.player?.pickaxeTie
  * - 0-durability penalty (0.35x, never softlocks mining)
  * - temper speed bonus (+0% / +12% / +25%)
  * - equipped trinkets (miner_ring +25%)
- * - active buffs (mining_frenzy + legacy miningBoost)
+ * - active buffs (mining_frenzy, core_haste + legacy miningBoost)
+ * - Crown rank passive mining speed bonus (CROWN_PROGRESSION, 3% per rank)
  * Tier gate (+1 cap / Crystal Ore requires Golden Pickaxe) is checked strictly independently of temper!
  */
 export function getEffectiveMiningSpeed(state, { tileTier = 0, nowMs = Date.now() } = {}) {
@@ -145,7 +147,8 @@ export function getEffectiveMiningSpeed(state, { tileTier = 0, nowMs = Date.now(
     const trinketBonus = getTrinketMiningSpeedBonus(state?.equippedTrinkets);
     const buffMult = getActiveBuffMiningSpeedMult(state, nowMs);
     const foodMult = getFoodBuffMiningSpeedMult(state, nowMs);
-    const totalMult = tierPenalty * durabilityPenalty * (1 + temperBonus) * (1 + trinketBonus) * buffMult * foodMult;
+    const crownMult = getCrownMiningSpeedMult(state);
+    const totalMult = tierPenalty * durabilityPenalty * (1 + temperBonus) * (1 + trinketBonus) * buffMult * foodMult * crownMult;
     const effectiveDpsFactor = clampEffectiveMiningSpeed(spec.speedMult * totalMult);
     return {
         canMine,
@@ -157,6 +160,7 @@ export function getEffectiveMiningSpeed(state, { tileTier = 0, nowMs = Date.now(
         trinketBonus,
         buffMult,
         foodMult,
+        crownMult,
         multiplier: totalMult,
         effectiveDpsFactor,
         broken: dur.broken

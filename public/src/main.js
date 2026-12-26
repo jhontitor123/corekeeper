@@ -1,16 +1,16 @@
 import * as config from './config.js?v=town-buildings-2';
-import { createState } from './state.js?v=crown-buffs-1';
+import { createState } from './state.js?v=crown-buffs-2';
 import { SFX } from './audio.js';
 import { installBgm } from './bgm.js';
 import { installWorld } from './world.js';
 import { installMineProps } from './world/mineProps.js';
-import { installActions } from './actions.js?v=respawn-fix-1';
+import { installActions } from './actions.js?v=crown-buffs-2';
 import { installInput } from './input.js?v=mine-cam-2';
-import { getUiRefs, installUi } from './ui.js?v=qa-polish-1';
-import { installTownBuildings } from './townBuildings.js?v=crown-buffs-1';
+import { getUiRefs, installUi } from './ui.js?v=crown-buffs-2';
+import { installTownBuildings } from './townBuildings.js?v=crown-buffs-2';
 import { installTownChat } from './townChat.js?v=qa-polish-1';
-import { installRender } from './render.js?v=mine-cam-2';
-import { installBridge } from './bridge.js?v=save-sync-hardening-1';
+import { installRender } from './render.js?v=crown-buffs-2';
+import { installBridge } from './bridge.js?v=crown-buffs-2';
 import './cloud.js?v=save-sync-hardening-1';
 
 const canvas = document.getElementById('gameCanvas');

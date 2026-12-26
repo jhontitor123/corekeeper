@@ -25,6 +25,8 @@ export function createState() {
     };
     const buffs = {};
     const activeBuffs = {};
+    const crownRank = 0;
+    const crownProgress = 0;
     const pickaxeDurability = getDefaultPickaxeDurabilityMap();
     const pickaxeTemper = getDefaultPickaxeTemperMap();
     const ownedTrinkets = {};
@@ -45,6 +47,7 @@ export function createState() {
     return {
         map, tileHP, tileSeed, torches, slimes, boss, arenaCenter, particles, shockwaves, floatingDrops, mineProps, hazardTiles,
         globalTime, toastTimer, mineSfxCooldown, mineWarnCooldown, mpState, inventory, buffs, activeBuffs,
+        crownRank, crownProgress,
         pickaxeDurability, pickaxeTemper, ownedTrinkets, equippedTrinkets, dailyBounty, smelterState, stash, foodBuff, player, camera, keys, mouse,
         joystick, touchMine, lastTime: 0
     };

@@ -4,6 +4,9 @@ The page uses native ES modules and Firebase Hosting serves `public/` directly. 
 
 ## Where to edit
 
+- `src/progression/crown.js` — Crown Rank normalization (rank `0..10`, progress `0..2`, progress reset at cap), progress grants from one King Slime defeat or one successful Royal Offering, and passive bonuses (`+5 max HP`, `+3% mining speed`, `+2% drop chance` per rank). Save fields are top-level `crownRank` and `crownProgress`; older saves default to zero.
+- Crown save contract: `bridge.js` serializes and normalizes `crownRank` / `crownProgress`, and Firestore `validSave()` restricts them to rank `0..10` and progress `0..2` (progress must be zero at max rank). Buff Station purchases remain on the existing `txGuard` plus cloud `rev` conflict path.
+
 - `index.html` — page structure and stable DOM IDs only.
 - `styles.css` — generated Tailwind utilities followed by the hand-written navy/parchment/brass skin, `#town-minimap`, and `env(safe-area-inset-*)` responsive rules.
 - `src/config.js` — world dimensions, tile data, pickaxe data, Firebase config, and nickname cooldown.

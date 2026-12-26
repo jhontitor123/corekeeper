@@ -399,9 +399,10 @@ export function installUi(runtime) {
         const el = runtime.buffHud;
         if (!el) return;
         const defs = runtime.BUFF_DEFS || {};
-        const entries = Object.keys(defs)
-            .filter(id => (runtime.buffs?.[id]?.remainingSec || 0) > 0)
-            .map(id => ({ def: defs[id], rem: runtime.buffs[id].remainingSec }));
+        const activeDefs = runtime.ACTIVE_BUFF_DEFS || {};
+        const entries = [...Object.keys(defs), ...Object.keys(activeDefs)]
+            .filter(id => (runtime.buffs?.[id]?.remainingSec || 0) > 0 || (Number(runtime.activeBuffs?.[id]?.expiresAt) || 0) > Date.now())
+            .map(id => ({ def: defs[id] || activeDefs[id], rem: runtime.buffs?.[id]?.remainingSec || Math.max(0, (runtime.activeBuffs?.[id]?.expiresAt - Date.now()) / 1000) }));
         if (entries.length === 0) {
             el.classList.add('hidden');
             el.replaceChildren();

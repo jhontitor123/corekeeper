@@ -64,6 +64,8 @@ function cloneFoodBuff(foodBuff) {
 export function snapshotEconomyState(state) {
     return {
         pickaxeTier: state?.player?.pickaxeTier,
+        playerHp: state?.player?.hp,
+        playerMaxHp: state?.player?.maxHp,
         pickaxeTemper: (state?.pickaxeTemper && typeof state.pickaxeTemper === 'object' && !Array.isArray(state.pickaxeTemper))
             ? { ...state.pickaxeTemper }
             : {},
@@ -79,7 +81,9 @@ export function snapshotEconomyState(state) {
         dailyBounty: cloneDailyBounty(state?.dailyBounty),
         smelterState: cloneSmelterState(state?.smelterState),
         stash: cloneStash(state?.stash),
-        foodBuff: cloneFoodBuff(state?.foodBuff)
+        foodBuff: cloneFoodBuff(state?.foodBuff),
+        crownRank: state?.crownRank,
+        crownProgress: state?.crownProgress
     };
 }
 
@@ -88,6 +92,8 @@ export function restoreEconomyState(state, snap) {
     if (state.player && snap.pickaxeTier !== undefined) {
         state.player.pickaxeTier = snap.pickaxeTier;
     }
+    if (state.player && snap.playerHp !== undefined) state.player.hp = snap.playerHp;
+    if (state.player && snap.playerMaxHp !== undefined) state.player.maxHp = snap.playerMaxHp;
     state.pickaxeTemper = { ...snap.pickaxeTemper };
     state.pickaxeDurability = cloneDurabilityMap(snap.pickaxeDurability);
     state.inventory = { ...snap.inventory };
@@ -98,6 +104,8 @@ export function restoreEconomyState(state, snap) {
     state.smelterState = snap.smelterState ? cloneSmelterState(snap.smelterState) : null;
     if ('stash' in snap) state.stash = cloneStash(snap.stash);
     if ('foodBuff' in snap) state.foodBuff = cloneFoodBuff(snap.foodBuff);
+    if ('crownRank' in snap) state.crownRank = snap.crownRank;
+    if ('crownProgress' in snap) state.crownProgress = snap.crownProgress;
 }
 
 function isCommitSuccess(res) {
