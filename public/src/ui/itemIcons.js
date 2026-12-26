@@ -497,7 +497,11 @@ export function createItemChipEl(key, {
         countText = `${ownedNum}`;
     }
 
-    text.textContent = [displayLabel, countText].filter(Boolean).join(' ');
+    const fullChipText = [displayLabel, countText].filter(Boolean).join(' ');
+    text.textContent = fullChipText;
+    const fullTitle = [label || meta.label, countText].filter(Boolean).join(' ');
+    chip.title = fullTitle;
+    text.title = fullTitle;
     chip.appendChild(text);
     return chip;
 }

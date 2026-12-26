@@ -765,18 +765,60 @@
             max-width: 100%;
             box-sizing: border-box;
         }
-        #town-building-panel .town-action-row .truncate,
-        #craft-panel button .truncate {
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+        #town-building-panel .town-action-row.ck-action-card {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 5px;
+        }
+        .ck-action-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
             min-width: 0;
         }
-        #town-building-panel .town-action-row > div:first-child {
+        .ck-action-title-wrap,
+        .ck-card-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+        .ck-action-title,
+        .ck-action-sub,
+        .ck-wrap-text {
+            min-width: 0;
+            max-width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            line-height: 1.25;
+        }
+        .ck-action-badge {
+            flex: 0 0 auto;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .ck-output-row,
+        .ck-cost-row {
+            width: 100%;
+            min-width: 0;
+        }
+        .ck-queue-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
             min-width: 0;
         }
         #town-building-panel .town-info-box {
+            min-width: 0;
             max-width: 100%;
             box-sizing: border-box;
-            overflow: hidden;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }

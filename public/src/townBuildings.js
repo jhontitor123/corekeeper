@@ -491,48 +491,59 @@ export function installTownBuildings(runtime) {
     }) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'town-action-row w-full text-left rounded-lg p-2 flex items-center justify-between gap-2' +
+        btn.className = 'town-action-row ck-action-card w-full text-left rounded-lg p-2' +
             (disabled ? ' opacity-60 cursor-not-allowed' : '');
-        const left = document.createElement('div');
-        left.className = 'min-w-0 flex-1 flex flex-col gap-1';
+        btn.title = sub ? `${title} — ${sub}` : (title || '');
 
-        const titleRow = document.createElement('div');
-        titleRow.className = 'flex items-center gap-1.5 font-bold text-xs min-w-0';
+        const head = document.createElement('div');
+        head.className = 'ck-action-head';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'ck-action-title-wrap';
         if (iconKey) {
-            titleRow.appendChild(createItemIconEl(iconKey, { size: 15, title }));
+            titleWrap.appendChild(createItemIconEl(iconKey, { size: 15, title }));
         }
         const t = document.createElement('span');
-        t.className = 'truncate';
-        t.textContent = title;
-        titleRow.appendChild(t);
-        left.appendChild(titleRow);
+        t.className = 'ck-action-title font-bold text-xs';
+        t.textContent = title || '';
+        t.title = title || '';
+        titleWrap.appendChild(t);
+
+        const right = document.createElement('span');
+        right.className = `${badgeClass || ''} ck-action-badge`.trim();
+        right.textContent = badge || '';
+        right.title = badge || '';
+        head.append(titleWrap, right);
+        btn.appendChild(head);
 
         const s = document.createElement('div');
-        s.className = 'text-[10px] town-muted';
+        s.className = 'ck-action-sub text-[10px] town-muted';
         s.textContent = sub || '';
-        left.appendChild(s);
+        s.title = sub || '';
+        btn.appendChild(s);
 
         const hasCostChips = costMap && typeof costMap === 'object' && Object.keys(costMap).length > 0;
         const hasOutputChips = outputMap && typeof outputMap === 'object' && Object.keys(outputMap).length > 0;
-        if (hasCostChips || hasOutputChips) {
-            const chipRow = document.createElement('div');
-            chipRow.className = 'ck-chip-row flex flex-wrap items-center gap-1';
-            if (hasCostChips) {
-                appendCostChips(chipRow, costMap, inventory || runtime.inventory, { size: 11 });
-            }
-            if (hasOutputChips) {
-                appendOutputChips(chipRow, outputMap, {
-                    size: 11,
-                    prefix: outputPrefix !== undefined ? outputPrefix : '+'
-                });
-            }
-            left.appendChild(chipRow);
+        if (hasOutputChips) {
+            const outputRow = document.createElement('div');
+            outputRow.className = 'ck-chip-row ck-output-row flex flex-wrap items-center gap-1';
+            appendOutputChips(outputRow, outputMap, {
+                size: 11,
+                prefix: outputPrefix !== undefined ? outputPrefix : '+'
+            });
+            btn.appendChild(outputRow);
+        }
+        if (hasCostChips) {
+            const costRow = document.createElement('div');
+            costRow.className = 'ck-chip-row ck-cost-row flex flex-wrap items-center gap-1';
+            appendCostChips(costRow, costMap, inventory || runtime.inventory, { size: 11 });
+            btn.appendChild(costRow);
         }
 
-        const right = document.createElement('span');
-        right.className = badgeClass;
-        right.textContent = badge;
-        btn.append(left, right);
+        btn._titleEl = t;
+        btn._subEl = s;
+        btn._badgeEl = right;
+
         if (typeof onClick === 'function') {
             btn.disabled = Boolean(disabled);
             btn.addEventListener('click', (e) => {
@@ -598,16 +609,16 @@ export function installTownBuildings(runtime) {
                 }
             });
             const claimReadyWrap = document.createElement('div');
-            claimReadyWrap.className = 'ck-chip-row flex flex-wrap items-center gap-1';
+            claimReadyWrap.className = 'ck-chip-row ck-output-row flex flex-wrap items-center gap-1';
             if (readyEntries.length > 0) {
                 appendOutputChips(claimReadyWrap, Object.fromEntries(readyEntries), { size: 12 });
             }
-            claimBtn.firstChild.appendChild(claimReadyWrap);
+            claimBtn.appendChild(claimReadyWrap);
             panelBody.appendChild(claimBtn);
 
-            const claimTitle = claimBtn.firstChild?.firstChild?.lastChild;
-            const claimSub = claimBtn.firstChild?.children?.[1];
-            const claimBadge = claimBtn.lastChild;
+            const claimTitle = claimBtn._titleEl;
+            const claimSub = claimBtn._subEl;
+            const claimBadge = claimBtn._badgeEl;
             const jobRows = new Map();
 
             // Active/queued timestamp countdown rows (computed from Date.now(), never tick counters)
@@ -621,17 +632,19 @@ export function installTownBuildings(runtime) {
                         ? 'READY'
                         : `${Math.ceil(j.remainingMs / 1000)}s left`;
                     const row = document.createElement('div');
-                    row.className = 'town-info-box rounded-lg p-2 text-[10px] flex items-center justify-between gap-2';
+                    row.className = 'town-info-box ck-queue-row rounded-lg p-2 text-[10px]';
                     const leftWrap = document.createElement('span');
-                    leftWrap.className = 'flex items-center gap-1.5 min-w-0';
+                    leftWrap.className = 'ck-card-head';
                     const rec = SMELT_RECIPES[j.recipeId];
                     leftWrap.appendChild(createItemIconEl(rec?.outputKey || j.outputKey || 'unknown', { size: 14, title: j.label }));
                     const l = document.createElement('span');
-                    l.className = 'truncate';
-                    l.textContent = `${j.label} ×${j.remainingInJob} (${j.readyQty} ready, ${j.pendingQty} smelting)`;
+                    l.className = 'ck-wrap-text';
+                    const jobText = `${j.label} ×${j.remainingInJob} (${j.readyQty} ready, ${j.pendingQty} smelting)`;
+                    l.textContent = jobText;
+                    l.title = jobText;
                     leftWrap.appendChild(l);
                     const r = document.createElement('span');
-                    r.className = j.pendingQty === 0 ? 'font-bold text-emerald-300' : 'town-muted';
+                    r.className = (j.pendingQty === 0 ? 'font-bold text-emerald-300' : 'town-muted') + ' ck-action-badge';
                     r.textContent = statusLabel;
                     row.append(leftWrap, r);
                     panelBody.appendChild(row);
@@ -681,10 +694,13 @@ export function installTownBuildings(runtime) {
             const note = document.createElement('div');
             note.className = 'town-info-box rounded-lg p-2 text-[10px] mb-1 flex flex-col gap-1.5';
             const curLine = document.createElement('div');
-            curLine.className = 'flex items-center gap-1.5 font-semibold text-[11px]';
+            curLine.className = 'ck-card-head font-semibold text-[11px]';
             curLine.appendChild(createItemIconEl(`pickaxe_${runtime.player.pickaxeTier}`, { size: 15, title: curSpec.name }));
             const curText = document.createElement('span');
-            curText.textContent = `${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max}`;
+            curText.className = 'ck-wrap-text';
+            const curSummary = `${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max}`;
+            curText.textContent = curSummary;
+            curText.title = curSummary;
             curLine.appendChild(curText);
             const barWrap = document.createElement('div');
             barWrap.className = 'ck-chip-row flex flex-wrap items-center gap-1';
@@ -868,7 +884,7 @@ export function installTownBuildings(runtime) {
                 onClick: () => runtime.restAtInn()
             });
             panelBody.appendChild(restBtn);
-            innDomRefs = { line2, restBtn, restBadge: restBtn.lastChild };
+            innDomRefs = { line2, restBtn, restBadge: restBtn._badgeEl };
         } else if (id === 'shop') {
             const invNote = document.createElement('div');
             invNote.className = 'town-info-box ck-chip-row rounded-lg p-2 flex flex-wrap items-center gap-1';
@@ -1001,7 +1017,7 @@ export function installTownBuildings(runtime) {
                     onClick: () => runtime.activateBuff(def.id)
                 });
                 panelBody.appendChild(row);
-                buffBadges.set(def.id, row.lastChild);
+                buffBadges.set(def.id, row._badgeEl);
             });
 
             const activeBuffBadges = new Map();
@@ -1034,7 +1050,7 @@ export function installTownBuildings(runtime) {
                     }
                 });
                 panelBody.appendChild(row);
-                activeBuffBadges.set(def.id, row.lastChild);
+                activeBuffBadges.set(def.id, row._badgeEl);
             });
             guildDomRefs = { buffBadges, activeBuffBadges };
 
