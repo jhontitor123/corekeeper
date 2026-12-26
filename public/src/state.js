@@ -1,5 +1,5 @@
 import { TOWN_SPAWN } from './config.js';
-import { getDefaultPickaxeDurabilityMap, TRINKET_SLOT_COUNT } from './config/mechanics.js';
+import { getDefaultPickaxeDurabilityMap, getDefaultPickaxeTemperMap, TRINKET_SLOT_COUNT } from './config/mechanics.js';
 import { createEmptyDailyBounty } from './sync/dailyBounty.js';
 
 export function createState() {
@@ -19,6 +19,7 @@ export function createState() {
     const buffs = {};
     const activeBuffs = {};
     const pickaxeDurability = getDefaultPickaxeDurabilityMap();
+    const pickaxeTemper = getDefaultPickaxeTemperMap();
     const ownedTrinkets = {};
     const equippedTrinkets = Array(TRINKET_SLOT_COUNT).fill(null);
     const dailyBounty = createEmptyDailyBounty();
@@ -34,7 +35,7 @@ export function createState() {
     return {
         map, tileHP, tileSeed, torches, slimes, boss, arenaCenter, particles, shockwaves, floatingDrops,
         globalTime, toastTimer, mineSfxCooldown, mineWarnCooldown, mpState, inventory, buffs, activeBuffs,
-        pickaxeDurability, ownedTrinkets, equippedTrinkets, dailyBounty, player, camera, keys, mouse,
+        pickaxeDurability, pickaxeTemper, ownedTrinkets, equippedTrinkets, dailyBounty, player, camera, keys, mouse,
         joystick, touchMine, lastTime: 0
     };
 }

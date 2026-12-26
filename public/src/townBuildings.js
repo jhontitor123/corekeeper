@@ -1,5 +1,8 @@
 import {
     PICKAXE_SPECS,
+    PICKAXE_TEMPER_LEVELS,
+    PICKAXE_ASCEND_RECIPES,
+    MAX_TEMPER_LEVEL,
     CRAFTING_RECIPES,
     TRINKET_DEFS,
     ACTIVE_BUFF_DEFS,
@@ -376,9 +379,10 @@ export function installTownBuildings(runtime) {
         if (id === 'blacksmith') {
             const dur = getPickaxeDurability(runtime, runtime.player.pickaxeTier);
             const curSpec = PICKAXE_SPECS[runtime.player.pickaxeTier];
+            const temperTag = dur.temperLevel > 0 ? ` +${dur.temperLevel}` : '';
             const note = document.createElement('div');
             note.className = 'town-info-box rounded-lg p-2 text-[11px] mb-1';
-            note.textContent = `Current: ${curSpec.name} (${curSpec.damage} DMG) · Durability ${dur.current}/${dur.max} · 👑 ${runtime.inventory.crowns} Crowns`;
+            note.textContent = `Current: ${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Durability ${dur.current}/${dur.max} · 👑 ${runtime.inventory.crowns} Crowns`;
             panelBody.appendChild(note);
 
             const repairCostText = Object.entries(curSpec.repairCost || {}).map(([k, v]) => `${v} ${k}`).join(', ');
@@ -399,6 +403,50 @@ export function installTownBuildings(runtime) {
                     if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
                 }
             }));
+
+            // Temper (+0 -> +1 -> +2)
+            const nextTemperSpec = dur.temperLevel < MAX_TEMPER_LEVEL ? PICKAXE_TEMPER_LEVELS[dur.temperLevel + 1] : null;
+            const canAffordTemper = Boolean(nextTemperSpec && hasResources(runtime.inventory, nextTemperSpec.cost));
+            panelBody.appendChild(createActionRow({
+                title: `Temper ${curSpec.name}${nextTemperSpec ? ` (${nextTemperSpec.label})` : ' (MAX)'}`,
+                sub: nextTemperSpec
+                    ? `+${Math.round(nextTemperSpec.speedBonus * 100)}% Speed, +${nextTemperSpec.maxDurabilityBonus} Max Dur | ${nextTemperSpec.costText}`
+                    : 'Maximum temper reached (+2).',
+                badge: nextTemperSpec ? (canAffordTemper ? 'TEMPER' : 'NEED') : 'MAX',
+                badgeClass: (nextTemperSpec ? (canAffordTemper ? 'town-badge-ready' : 'town-badge-locked') : 'town-badge-owned') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                disabled: !nextTemperSpec,
+                onClick: async () => {
+                    const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                    const res = runtime.tryTemperPickaxe ? await runtime.tryTemperPickaxe(runtime.player.pickaxeTier, { commitSave }) : { ok: false };
+                    if (res.ok) { runtime.SFX.craft(); runtime.showToast(`${curSpec.name} tempered to +${res.temperLevel}!`); }
+                    else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${nextTemperSpec.costText}!`);
+                    else if (res.reason === 'conflict') runtime.showToast('Temper cancelled — cloud save newer.');
+                    runtime.updateHUD();
+                    if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
+                }
+            }));
+
+            // Ascend to next tier (carries ratio durability, resets temper to 0)
+            const nextAscend = Object.values(PICKAXE_ASCEND_RECIPES).find(r => r.fromTier === runtime.player.pickaxeTier);
+            if (nextAscend) {
+                const canAffordAscend = hasResources(runtime.inventory, nextAscend.cost);
+                panelBody.appendChild(createActionRow({
+                    title: nextAscend.label,
+                    sub: `Carries ${Math.round(nextAscend.carryRatio * 100)}% Dur (temper resets) | ${nextAscend.costText}`,
+                    badge: canAffordAscend ? 'ASCEND' : 'NEED',
+                    badgeClass: (canAffordAscend ? 'town-badge-ready' : 'town-badge-locked') + ' text-[10px] px-2 py-1 rounded font-bold whitespace-nowrap',
+                    disabled: false,
+                    onClick: async () => {
+                        const commitSave = window.saveGameToCloud ? () => window.saveGameToCloud(false, { immediate: true }) : undefined;
+                        const res = runtime.tryAscendPickaxe ? await runtime.tryAscendPickaxe(nextAscend.toTier, { commitSave }) : { ok: false };
+                        if (res.ok) { runtime.SFX.craft(); runtime.showToast(`Ascended to ${PICKAXE_SPECS[res.toTier].name}!`); }
+                        else if (res.reason === 'insufficient_resources') runtime.showToast(`Need ${nextAscend.costText}!`);
+                        else if (res.reason === 'conflict') runtime.showToast('Ascend cancelled — cloud save newer.');
+                        runtime.updateHUD();
+                        if (runtime.townUI.activeBuildingId === 'blacksmith') runtime.renderBuildingPanel();
+                    }
+                }));
+            }
 
             // Trinket crafting & 2-slot equip hooks
             const tHeader = document.createElement('div');

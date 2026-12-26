@@ -1,4 +1,4 @@
-import { normalizePickaxeDurability } from './mining/durability.js';
+import { normalizePickaxeDurability, normalizePickaxeTemper } from './mining/durability.js';
 import { normalizeTrinkets, normalizeActiveBuffs } from './combat/trinkets.js';
 import { normalizeDailyBounty } from './sync/dailyBounty.js';
 import { BOSS_CONFIG, TRINKET_SLOT_COUNT } from './config/mechanics.js';
@@ -61,7 +61,8 @@ export function installBridge(runtime) {
                 },
                 buffs: serializeBuffs(savedAt),
                 activeBuffs: normalizeActiveBuffs(runtime.activeBuffs, savedAt),
-                pickaxeDurability: normalizePickaxeDurability(runtime.pickaxeDurability),
+                pickaxeTemper: normalizePickaxeTemper(runtime.pickaxeTemper),
+                pickaxeDurability: normalizePickaxeDurability(runtime.pickaxeDurability, runtime.pickaxeTemper),
                 ownedTrinkets: runtime.ownedTrinkets ? { ...runtime.ownedTrinkets } : {},
                 equippedTrinkets: Array.isArray(runtime.equippedTrinkets) ? runtime.equippedTrinkets.slice(0, TRINKET_SLOT_COUNT) : Array(TRINKET_SLOT_COUNT).fill(null),
                 dailyBounty: normalizeDailyBounty(runtime.dailyBounty, savedAt),
@@ -89,7 +90,8 @@ export function installBridge(runtime) {
                 const nowMs = Date.now();
                 runtime.buffs = deserializeBuffs(data.buffs, nowMs);
                 runtime.activeBuffs = normalizeActiveBuffs(data.activeBuffs, nowMs);
-                runtime.pickaxeDurability = normalizePickaxeDurability(data.pickaxeDurability);
+                runtime.pickaxeTemper = normalizePickaxeTemper(data.pickaxeTemper);
+                runtime.pickaxeDurability = normalizePickaxeDurability(data.pickaxeDurability, runtime.pickaxeTemper);
                 const trinkets = normalizeTrinkets(data.ownedTrinkets, data.equippedTrinkets);
                 runtime.ownedTrinkets = trinkets.ownedTrinkets;
                 runtime.equippedTrinkets = trinkets.equippedTrinkets;

@@ -6,7 +6,7 @@ import {
     hasResources,
     spendResources
 } from '../config/mechanics.js';
-import { normalizePickaxeDurability } from '../mining/durability.js';
+import { normalizePickaxeDurability, getPickaxeMaxDurability } from '../mining/durability.js';
 import { normalizeTrinkets } from '../combat/trinkets.js';
 
 let repairInFlight = false;
@@ -30,9 +30,10 @@ export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 
     }
 
     const spec = PICKAXE_SPECS[safeTier];
-    const currentEntry = state.pickaxeDurability[safeTier] || { durability: spec.maxDurability, maxDurability: spec.maxDurability };
-    if (currentEntry.durability >= spec.maxDurability) {
-        return { ok: false, reason: 'already_full', durability: currentEntry.durability, maxDurability: spec.maxDurability };
+    const effMax = getPickaxeMaxDurability(state, safeTier);
+    const currentEntry = state.pickaxeDurability[safeTier] || { durability: effMax, maxDurability: effMax };
+    if (currentEntry.durability >= effMax) {
+        return { ok: false, reason: 'already_full', durability: currentEntry.durability, maxDurability: effMax };
     }
     if (!hasResources(state.inventory, spec.repairCost)) {
         return { ok: false, reason: 'insufficient_resources', cost: { ...spec.repairCost } };
@@ -44,8 +45,8 @@ export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 
     try {
         spendResources(state.inventory, spec.repairCost);
         state.pickaxeDurability[safeTier] = {
-            durability: spec.maxDurability,
-            maxDurability: spec.maxDurability
+            durability: effMax,
+            maxDurability: effMax
         };
 
         if (typeof commitSave === 'function') {
@@ -59,8 +60,8 @@ export async function repairPickaxe(state, tier = state?.player?.pickaxeTier || 
         return {
             ok: true,
             tier: safeTier,
-            durability: spec.maxDurability,
-            maxDurability: spec.maxDurability,
+            durability: effMax,
+            maxDurability: effMax,
             cost: { ...spec.repairCost }
         };
     } catch (err) {

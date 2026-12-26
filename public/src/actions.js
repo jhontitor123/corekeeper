@@ -6,6 +6,7 @@ import {
 } from './config/mechanics.js';
 import { consumePickaxeDurability, getEffectiveMiningSpeed } from './mining/durability.js';
 import { repairPickaxe, craftTrinket } from './crafting/repair.js';
+import { ascendPickaxe, temperPickaxe } from './crafting/upgrade.js';
 import {
     calculateIncomingDamage,
     pruneExpiredActiveBuffs,
@@ -199,6 +200,22 @@ export function installActions(runtime) {
             return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
         }
         return unequipTrinket(runtime, slotIndex);
+    };
+
+    runtime.tryAscendPickaxe = async function(targetTier, opts = {}) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return ascendPickaxe(runtime, targetTier, opts);
+    };
+
+    runtime.tryTemperPickaxe = async function(tier = runtime.player.pickaxeTier, opts = {}) {
+        if (!canUseBlacksmith(runtime)) {
+            runtime.showToast?.(BLACKSMITH_STATION.message);
+            return { ok: false, reason: 'blacksmith_required', message: BLACKSMITH_STATION.message };
+        }
+        return temperPickaxe(runtime, tier, opts);
     };
 
     runtime.findAttackableEnemy = function() {

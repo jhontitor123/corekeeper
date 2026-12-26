@@ -7,6 +7,8 @@ export const ZERO_DURABILITY_SPEED_MULT = 0.35;
 export const DURABILITY_LOSS_PER_BREAK = 1;
 export const DURABILITY_LOSS_PER_HIT = 0.25;
 export const TRINKET_SLOT_COUNT = 2;
+export const MAX_TEMPER_LEVEL = 2;
+export const MAX_EFFECTIVE_MINING_SPEED_FACTOR = 16.0;
 
 export const PICKAXE_SPECS = {
     wood: {
@@ -32,6 +34,22 @@ export const PICKAXE_SPECS = {
 };
 
 export const PICKAXE_ORDER = ['wood', 'stone', 'copper', 'gold', 'crystal'];
+
+// Temper bonuses per tier (+0, +1, +2). NEVER bypasses +1 tier cap or Crystal Ore requiring Golden Pickaxe.
+export const PICKAXE_TEMPER_LEVELS = [
+    { level: 0, label: '+0', speedBonus: 0,    maxDurabilityBonus: 0,  cost: null,                    costText: '' },
+    { level: 1, label: '+1', speedBonus: 0.12, maxDurabilityBonus: 15, cost: { ore: 2, gel: 1 },      costText: '2 Ore, 1 Gel' },
+    { level: 2, label: '+2', speedBonus: 0.25, maxDurabilityBonus: 35, cost: { ore: 4, gel: 2 },      costText: '4 Ore, 2 Gel' }
+];
+
+// Ascend recipes: consume previous tier pickaxe + target mats, carry over durability * carryRatio clamped to [0, newMax].
+// Temper deterministically resets to 0 on the newly ascended tier.
+export const PICKAXE_ASCEND_RECIPES = {
+    stone:   { fromTier: 'wood',   toTier: 'stone',   label: 'Ascend to Stone Pickaxe',   cost: { stone: 5 },          costText: '5 Stone',        carryRatio: 0.75, resetsTemper: true },
+    copper:  { fromTier: 'stone',  toTier: 'copper',  label: 'Ascend to Copper Pickaxe',  cost: { ore: 4, stone: 4 },  costText: '4 Ore, 4 Stone', carryRatio: 0.75, resetsTemper: true },
+    gold:    { fromTier: 'copper', toTier: 'gold',    label: 'Ascend to Golden Pickaxe',  cost: { ore: 6, stone: 6 },  costText: '6 Ore, 6 Stone', carryRatio: 0.75, resetsTemper: true },
+    crystal: { fromTier: 'gold',   toTier: 'crystal', label: 'Ascend to Crystal Pickaxe', cost: { ore: 10, gel: 4 },   costText: '10 Ore, 4 Gel',  carryRatio: 0.75, resetsTemper: true }
+};
 
 export const CRAFTING_RECIPES = {
     pickaxes: [
@@ -111,6 +129,8 @@ export const BLACKSMITH_STATION = {
 
 export const STATION_REQUIREMENTS = {
     craftPickaxe: 'blacksmith',
+    ascendPickaxe: 'blacksmith',
+    temperPickaxe: 'blacksmith',
     repairPickaxe: 'blacksmith',
     craftTrinket: 'blacksmith',
     equipTrinket: 'blacksmith',
@@ -210,6 +230,35 @@ export function grantResources(inv, reward) {
     Object.entries(reward).forEach(([k, amt]) => {
         inv[k] = Math.max(0, (Number(inv[k]) || 0) + (Number(amt) || 0));
     });
+}
+
+export function normalizeTemperLevel(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(MAX_TEMPER_LEVEL, Math.floor(n)));
+}
+
+export function getTemperBonus(level) {
+    const safe = normalizeTemperLevel(level);
+    return PICKAXE_TEMPER_LEVELS[safe] || PICKAXE_TEMPER_LEVELS[0];
+}
+
+export function getPickaxeEffectiveMaxDurability(tier, temperLevel = 0) {
+    const spec = PICKAXE_SPECS[tier] || PICKAXE_SPECS.wood;
+    const bonus = getTemperBonus(temperLevel).maxDurabilityBonus || 0;
+    return Math.max(1, spec.maxDurability + bonus);
+}
+
+export function clampEffectiveMiningSpeed(factor) {
+    const n = Number(factor);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(MAX_EFFECTIVE_MINING_SPEED_FACTOR, n);
+}
+
+export function getDefaultPickaxeTemperMap() {
+    const out = {};
+    for (const tier of PICKAXE_ORDER) out[tier] = 0;
+    return out;
 }
 
 export function getDefaultPickaxeDurabilityMap() {
