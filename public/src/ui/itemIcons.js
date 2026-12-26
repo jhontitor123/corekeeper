@@ -2,7 +2,7 @@
 // NEVER mutates inventory/state and NEVER serializes icon metadata into saves, txGuard, auth, or presence.
 
 function svgIcon(inner, viewBox = '0 0 16 16') {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%" fill="none" shape-rendering="geometricPrecision" aria-hidden="true">${inner}</svg>`;
+    return `<svg class="ck-item-icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="16" height="16" style="display:block;width:100%;height:100%;max-width:20px;max-height:20px;flex-shrink:0;" fill="none" shape-rendering="geometricPrecision" aria-hidden="true">${inner}</svg>`;
 }
 
 export const FALLBACK_ITEM_ICON = Object.freeze({
@@ -400,12 +400,24 @@ export function findUnmappedItemKeys(keys) {
 
 export function createItemIconEl(key, { size = 14, title } = {}) {
     const meta = getItemIconMeta(key);
-    const safeSize = Number.isFinite(Number(size)) ? Math.max(10, Math.min(48, Math.round(Number(size)))) : 14;
+    const safeSize = Number.isFinite(Number(size)) ? Math.max(10, Math.min(20, Math.round(Number(size)))) : 14;
+    const px = `${safeSize}px`;
     const wrap = document.createElement('span');
-    wrap.className = 'inline-flex items-center justify-center shrink-0 align-middle leading-none';
+    wrap.className = 'ck-item-icon inline-flex items-center justify-center shrink-0 align-middle leading-none';
     if (wrap.style) {
-        wrap.style.width = `${safeSize}px`;
-        wrap.style.height = `${safeSize}px`;
+        wrap.style.display = 'inline-flex';
+        wrap.style.alignItems = 'center';
+        wrap.style.justifyContent = 'center';
+        wrap.style.width = px;
+        wrap.style.height = px;
+        wrap.style.minWidth = px;
+        wrap.style.maxWidth = px;
+        wrap.style.minHeight = px;
+        wrap.style.maxHeight = px;
+        wrap.style.flexShrink = '0';
+        wrap.style.overflow = 'hidden';
+        wrap.style.verticalAlign = 'middle';
+        wrap.style.lineHeight = '0';
     }
     if (wrap.dataset) wrap.dataset.itemIcon = meta.key;
     wrap.title = title || meta.label;
@@ -416,8 +428,17 @@ export function createItemIconEl(key, { size = 14, title } = {}) {
         img.alt = meta.label;
         img.width = safeSize;
         img.height = safeSize;
-        img.className = 'w-full h-full object-contain';
-        if (img.style) img.style.imageRendering = 'pixelated';
+        img.className = 'ck-item-icon-img w-full h-full object-contain';
+        if (img.style) {
+            img.style.display = 'block';
+            img.style.width = px;
+            img.style.height = px;
+            img.style.maxWidth = px;
+            img.style.maxHeight = px;
+            img.style.objectFit = 'contain';
+            img.style.flexShrink = '0';
+            img.style.imageRendering = 'pixelated';
+        }
         img.addEventListener('error', () => {
             wrap.innerHTML = meta.svg || FALLBACK_ITEM_ICON.svg;
         }, { once: true });
@@ -445,17 +466,16 @@ export function createItemChipEl(key, {
     const ownedNum = hasOwned ? Math.max(0, Number(owned)) : 0;
     const reqNum = hasReq ? Math.max(0, Number(required)) : 0;
     const shortfall = mode === 'cost' && hasReq && hasOwned && ownedNum < reqNum;
+    const stateClass = shortfall
+        ? 'is-shortfall bg-rose-950/60 border-rose-500/60 text-rose-200'
+        : (mode === 'output'
+            ? 'is-output bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+            : (mode === 'stock'
+                ? 'is-stock bg-stone-900/70 border-stone-600/70 text-amber-100'
+                : 'is-cost bg-stone-900/70 border-stone-600/70 text-stone-200'));
 
     const chip = document.createElement('span');
-    chip.className = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-tight border whitespace-nowrap ' + (
-        shortfall
-            ? 'bg-rose-950/60 border-rose-500/60 text-rose-200'
-            : (mode === 'output'
-                ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
-                : (mode === 'stock'
-                    ? 'bg-stone-900/70 border-stone-600/70 text-amber-100'
-                    : 'bg-stone-900/70 border-stone-600/70 text-stone-200'))
-    );
+    chip.className = `ck-item-chip inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-tight border whitespace-nowrap ${stateClass}`;
     if (chip.dataset) {
         chip.dataset.itemChip = meta.key;
         if (shortfall) chip.dataset.shortfall = '1';
@@ -464,7 +484,7 @@ export function createItemChipEl(key, {
     chip.appendChild(createItemIconEl(key, { size, title: label || meta.label }));
 
     const text = document.createElement('span');
-    text.className = 'font-semibold';
+    text.className = 'ck-item-chip-label font-semibold';
     const displayLabel = showLabel ? (label || meta.shortLabel || meta.label) : '';
     let countText = '';
     if (mode === 'cost' && hasReq && hasOwned) {

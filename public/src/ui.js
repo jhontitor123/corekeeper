@@ -201,7 +201,7 @@ export function installUi(runtime) {
         subEl.textContent = subtitle || '';
 
         const chipRow = document.createElement('div');
-        chipRow.className = 'flex flex-wrap items-center gap-1';
+        chipRow.className = 'ck-chip-row flex flex-wrap items-center gap-1';
         if (costMap) appendCostChips(chipRow, costMap, runtime.inventory, { size: 11 });
         if (outputMap) appendOutputChips(chipRow, outputMap, { size: 11 });
 

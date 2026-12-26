@@ -516,7 +516,7 @@ export function installTownBuildings(runtime) {
         const hasOutputChips = outputMap && typeof outputMap === 'object' && Object.keys(outputMap).length > 0;
         if (hasCostChips || hasOutputChips) {
             const chipRow = document.createElement('div');
-            chipRow.className = 'flex flex-wrap items-center gap-1';
+            chipRow.className = 'ck-chip-row flex flex-wrap items-center gap-1';
             if (hasCostChips) {
                 appendCostChips(chipRow, costMap, inventory || runtime.inventory, { size: 11 });
             }
@@ -562,7 +562,7 @@ export function installTownBuildings(runtime) {
             const info = document.createElement('div');
             info.className = 'town-info-box rounded-lg p-2 text-[10px] mb-1 flex flex-col gap-1.5';
             const stockWrap = document.createElement('div');
-            stockWrap.className = 'flex flex-wrap items-center gap-1';
+            stockWrap.className = 'ck-chip-row flex flex-wrap items-center gap-1';
             renderBarStockStrip(stockWrap, runtime.inventory);
             const queueInfoEl = document.createElement('div');
             queueInfoEl.className = 'town-muted font-semibold';
@@ -598,7 +598,7 @@ export function installTownBuildings(runtime) {
                 }
             });
             const claimReadyWrap = document.createElement('div');
-            claimReadyWrap.className = 'flex flex-wrap items-center gap-1';
+            claimReadyWrap.className = 'ck-chip-row flex flex-wrap items-center gap-1';
             if (readyEntries.length > 0) {
                 appendOutputChips(claimReadyWrap, Object.fromEntries(readyEntries), { size: 12 });
             }
@@ -687,7 +687,7 @@ export function installTownBuildings(runtime) {
             curText.textContent = `${curSpec.name}${temperTag} (${curSpec.damage} DMG) · Dur ${dur.current}/${dur.max}`;
             curLine.appendChild(curText);
             const barWrap = document.createElement('div');
-            barWrap.className = 'flex flex-wrap items-center gap-1';
+            barWrap.className = 'ck-chip-row flex flex-wrap items-center gap-1';
             renderBarStockStrip(barWrap, runtime.inventory);
             note.append(curLine, barWrap);
             panelBody.appendChild(note);
@@ -871,7 +871,7 @@ export function installTownBuildings(runtime) {
             innDomRefs = { line2, restBtn, restBadge: restBtn.lastChild };
         } else if (id === 'shop') {
             const invNote = document.createElement('div');
-            invNote.className = 'town-info-box rounded-lg p-2 flex flex-wrap items-center gap-1';
+            invNote.className = 'town-info-box ck-chip-row rounded-lg p-2 flex flex-wrap items-center gap-1';
             for (const key of ['dirt', 'stone', 'ore', 'gel', 'torches']) {
                 invNote.appendChild(createItemChipEl(key, {
                     owned: Number(runtime.inventory[key]) || 0,
