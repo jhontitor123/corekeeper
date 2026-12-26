@@ -1,5 +1,5 @@
 import { firebaseConfig, NICK_COOLDOWN_MS } from './config.js';
-import { installCloudSync } from './cloud-sync.js?v=qa-polish-1';
+import { installCloudSync } from './cloud-sync.js?v=save-sync-hardening-1';
 import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
@@ -7,7 +7,7 @@ import {
     createUserWithEmailAndPassword, EmailAuthProvider,
     linkWithCredential, signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getDatabase, ref, set, remove, push, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
 
@@ -325,4 +325,4 @@ btnLogout.addEventListener("click", async () => {
     location.reload();
 });
 
-installCloudSync({ getCurrentUser: () => currentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, push, onValue, onDisconnect });
+installCloudSync({ getCurrentUser: () => currentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, runTransaction, ref, set, remove, push, onValue, onDisconnect });

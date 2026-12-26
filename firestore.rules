@@ -1,0 +1,187 @@
+rules_version = '2';
+
+// Core Keeper - Firestore security rules (Phases 1 & 2 of the save-sync hardening plan).
+//
+// Paths written by the game (see public/src/cloud.js and public/src/cloud-sync.js):
+//   artifacts/{appId}/users/{uid}/profile/meta  -> { nickname, lastNickChangeAt }
+//   artifacts/{appId}/users/{uid}/saves/main    -> full save payload from bridge.js getSavePayload()
+//
+// Everything else is denied by default.
+//
+// Notes on profile/meta.lastNickChangeAt:
+//   cloud.js writes it as a numeric millisecond timestamp from Date.now() (NOT serverTimestamp()),
+//   and loadNickMeta() reads it back with `typeof d.lastNickChangeAt === "number"`.
+//   To keep the current client working, the rules keep it numeric and bound it to server time:
+//     - the new value must be close to request.time (small clock-skew tolerance), so it cannot be backdated;
+//     - for registered (non-anonymous) accounts, a nickname change is only allowed once the previous
+//       timestamp is at least 30 days old according to server time, and the timestamp must be refreshed.
+//   Guests (anonymous auth) never write profile/meta from cloud.js, but are allowed to set a nickname.
+//
+// Notes on saves/main.rev:
+//   New clients write a monotonic integer `rev` (1 on create, previous + 1 on every update).
+//   Legacy documents without `rev` remain readable and can be upgraded by the new client (rev = 1).
+//   Legacy documents without `uid` remain readable; `uid` is validated whenever it is present.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isNonNegInt(v) {
+      return v is int && v >= 0;
+    }
+
+    function validNickname(n) {
+      return n is string && n.size() >= 2 && n.size() <= 16;
+    }
+
+    // ------------------------------------------------------------------
+    // profile/meta
+    // ------------------------------------------------------------------
+
+    function isGuestAuth() {
+      return request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function validMetaCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nickname', 'lastNickChangeAt'])
+        && validNickname(d.get('nickname', ''))
+        && (!('lastNickChangeAt' in d)
+            || (d.lastNickChangeAt is int
+                && d.lastNickChangeAt >= 0
+                && d.lastNickChangeAt <= request.time.toMillis() + 120000));
+    }
+
+    function validMetaUpdate() {
+      let prev = resource.data;
+      let next = request.resource.data;
+      let prevTs = prev.get('lastNickChangeAt', 0);
+      let nextTs = next.get('lastNickChangeAt', 0);
+      let nowMs = request.time.toMillis();
+      let nickChanged = next.get('nickname', '') != prev.get('nickname', '');
+      // 30-day cooldown (30 * 24 * 60 * 60 * 1000 ms) measured against server time,
+      // only when a previous timestamp exists. Plain ms constant because lastNickChangeAt is an int.
+      let cooldownOk = (prevTs is int && prevTs > 0)
+        ? (nowMs >= prevTs + 2592000000)
+        : true;
+      return next.keys().hasOnly(['nickname', 'lastNickChangeAt'])
+        && validNickname(next.get('nickname', ''))
+        && nextTs is int && nextTs >= 0
+        && (isGuestAuth()
+            // Registered account: nickname unchanged and timestamp unchanged -> harmless no-op.
+            || (!nickChanged && nextTs == prevTs)
+            // Registered account: nickname change requires a fresh timestamp near server time
+            // (tolerates up to 10 min slow / 2 min fast client clock) and an expired cooldown.
+            || (nickChanged
+                && nextTs != prevTs
+                && nextTs >= nowMs - 600000
+                && nextTs <= nowMs + 120000
+                && cooldownOk));
+    }
+
+    // ------------------------------------------------------------------
+    // saves/main
+    // ------------------------------------------------------------------
+
+    function validInventory(inv) {
+      return inv is map
+        && inv.keys().hasOnly(['dirt', 'stone', 'ore', 'gel', 'torches', 'crowns', 'copperBar', 'slimeAlloy', 'goldBar', 'crystalBar'])
+        && isNonNegInt(inv.get('dirt', 0))
+        && isNonNegInt(inv.get('stone', 0))
+        && isNonNegInt(inv.get('ore', 0))
+        && isNonNegInt(inv.get('gel', 0))
+        && isNonNegInt(inv.get('torches', 0))
+        && isNonNegInt(inv.get('crowns', 0))
+        && isNonNegInt(inv.get('copperBar', 0))
+        && isNonNegInt(inv.get('slimeAlloy', 0))
+        && isNonNegInt(inv.get('goldBar', 0))
+        && isNonNegInt(inv.get('crystalBar', 0));
+    }
+
+    function validStash(stash) {
+      return stash is map
+        && stash.keys().hasOnly(['ore', 'copperBar', 'slimeAlloy', 'goldBar', 'crystalBar'])
+        && isNonNegInt(stash.get('ore', 0))
+        && isNonNegInt(stash.get('copperBar', 0))
+        && isNonNegInt(stash.get('slimeAlloy', 0))
+        && isNonNegInt(stash.get('goldBar', 0))
+        && isNonNegInt(stash.get('crystalBar', 0));
+    }
+
+    function validPlayer(p) {
+      return p is map
+        && p.keys().hasOnly(['x', 'y', 'hp', 'maxHp', 'pickaxeTier'])
+        && p.get('x', 0) is int
+        && p.get('y', 0) is int
+        && p.get('hp', 0) is int
+        && p.get('maxHp', 0) is int && p.get('maxHp', 0) > 0
+        && p.get('pickaxeTier', 'wood') in ['wood', 'stone', 'copper', 'gold', 'crystal'];
+    }
+
+    function validSave() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'version', 'savedAt', 'uid', 'rev', 'inventory', 'player', 'buffs', 'activeBuffs',
+          'pickaxeTemper', 'pickaxeDurability', 'ownedTrinkets', 'equippedTrinkets', 'dailyBounty',
+          'smelterState', 'stash', 'foodBuff', 'torches', 'arenaCenter', 'mapW', 'mapH', 'mapData',
+          'tileSeedData', 'boss'
+        ])
+        && d.get('version', 2) is int && d.get('version', 2) == 2
+        && d.get('savedAt', 0) is int && d.get('savedAt', 0) >= 0
+        && (!('uid' in d) || (d.uid is string && d.uid == request.auth.uid))
+        && (!('rev' in d) || (d.rev is int && d.rev >= 1))
+        && validInventory(d.get('inventory', {}))
+        && validPlayer(d.get('player', {}))
+        && validStash(d.get('stash', {}))
+        && d.get('mapW', 60) is int && d.get('mapW', 60) == 60
+        && d.get('mapH', 60) is int && d.get('mapH', 60) == 60
+        && d.get('mapData', '') is string && d.get('mapData', '').size() == 3600
+        && d.get('tileSeedData', '') is string
+        && d.get('torches', []) is list && d.get('torches', []).size() <= 5000
+        && d.get('buffs', {}) is map
+        && d.get('activeBuffs', {}) is map
+        && d.get('pickaxeTemper', {}) is map
+        && d.get('pickaxeDurability', {}) is map
+        && d.get('ownedTrinkets', {}) is map
+        && d.get('equippedTrinkets', []) is list
+        && (!('dailyBounty' in d) || d.dailyBounty == null || d.dailyBounty is map)
+        && (!('smelterState' in d) || d.smelterState == null || d.smelterState is map)
+        && (!('foodBuff' in d) || d.foodBuff == null || d.foodBuff is map)
+        && d.get('arenaCenter', {}) is map
+        && d.get('boss', {}) is map;
+    }
+
+    // Monotonic rev guard on update:
+    //   - existing doc has int rev > 0  -> new rev must be exactly prev + 1
+    //   - existing doc lacks rev (legacy) -> new rev may be absent (old client) or exactly 1
+    function validRevUpdate() {
+      let prev = resource.data.get('rev', 0);
+      let next = request.resource.data.get('rev', 0);
+      return (prev is int && prev > 0)
+        ? (next is int && next == prev + 1)
+        : (!('rev' in request.resource.data) || (next is int && next == 1));
+    }
+
+    match /artifacts/{appId}/users/{uid}/profile/meta {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validMetaCreate();
+      allow update: if isOwner(uid) && validMetaUpdate();
+      allow delete: if false;
+    }
+
+    match /artifacts/{appId}/users/{uid}/saves/main {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validSave();
+      allow update: if isOwner(uid) && validSave() && validRevUpdate();
+      allow delete: if false;
+    }
+
+    // Default deny for every other document / subcollection.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

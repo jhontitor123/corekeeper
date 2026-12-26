@@ -1,6 +1,6 @@
 import { normalizeFirebaseError } from './errors.js?v=qa-polish-1';
 
-export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, ref, set, remove, push, onValue, onDisconnect }) {
+export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRef, doc, getDoc, setDoc, runTransaction, ref, set, remove, push, onValue, onDisconnect }) {
     const SAVE_DEBOUNCE_MS = 1200;
     const HEARTBEAT_MS = 6000;
     let townListenerAttached = false;
@@ -11,6 +11,8 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
     let saveDebounceTimer = null;
     let lastKnownCloudSavedAt = 0;
     let lastWrittenSavedAt = 0;
+    let lastKnownCloudRev = 0;
+    let lastWrittenRev = 0;
     let lastSaveUid = null;
 
     function syncUserTracking(uid) {
@@ -18,7 +20,17 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
             lastSaveUid = uid;
             lastKnownCloudSavedAt = 0;
             lastWrittenSavedAt = 0;
+            lastKnownCloudRev = 0;
+            lastWrittenRev = 0;
         }
+    }
+
+    function toSafeRev(val) {
+        return (typeof val === 'number' && Number.isFinite(val) && val >= 0) ? Math.floor(val) : 0;
+    }
+
+    function toSafeSavedAt(val) {
+        return (typeof val === 'number' && Number.isFinite(val) && val >= 0) ? val : 0;
     }
 
     function stopPresenceHeartbeat() {
@@ -108,7 +120,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         remove(ref(rtdb, `town/${user.uid}`)).catch(() => {});
     };
 
-    // Firestore Save & Load with versioning, conflict guard, and debounce
+    // Firestore Save & Load with versioning, conflict guard, monotonic rev, and debounce
     async function performSave(isAuto = false) {
         const user = getCurrentUser();
         if (isSaving || !user || !db) return false;
@@ -124,33 +136,82 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
             payload.savedAt = Number.isFinite(payload.savedAt) ? Math.round(payload.savedAt) : now;
             payload.uid = user.uid;
 
-            const knownBaseline = Math.max(lastKnownCloudSavedAt, lastWrittenSavedAt);
-            const snap = await getDoc(refDoc);
-            if (snap.exists()) {
-                const remote = snap.data() || {};
-                const remoteSavedAt = (typeof remote.savedAt === "number" && Number.isFinite(remote.savedAt)) ? remote.savedAt : 0;
-                const remoteIsNewerThanBaseline = remoteSavedAt > knownBaseline && remoteSavedAt !== lastWrittenSavedAt;
-                const remoteIsNewerThanLocal = remoteSavedAt > payload.savedAt;
-                if (remoteIsNewerThanBaseline || remoteIsNewerThanLocal) {
-                    lastKnownCloudSavedAt = remoteSavedAt;
-                    lastWrittenSavedAt = remoteSavedAt;
-                    bridge.applySavePayload(remote);
-                    bridge.setSaveStatus("Cloud newer — loaded");
-                    bridge.showToast("Cloud save lebih baru ditemukan. Data terbaru dimuat.");
-                    return false;
-                }
-                lastKnownCloudSavedAt = Math.max(lastKnownCloudSavedAt, remoteSavedAt);
+            if (typeof runTransaction !== 'function') {
+                throw new Error('runTransaction unavailable');
             }
 
-            await setDoc(refDoc, payload);
-            lastKnownCloudSavedAt = payload.savedAt;
-            lastWrittenSavedAt = payload.savedAt;
-            bridge.setSaveStatus(`Auto-saved ${new Date(payload.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+            const knownSavedAtBaseline = Math.max(lastKnownCloudSavedAt, lastWrittenSavedAt);
+            const knownRevBaseline = Math.max(lastKnownCloudRev, lastWrittenRev);
+
+            // Atomic read-check-write: the transaction callback is pure (no outer state mutation),
+            // so Firestore may safely retry it on contention.
+            const txResult = await runTransaction(db, async (tx) => {
+                const snap = await tx.get(refDoc);
+                if (snap.exists()) {
+                    const remote = snap.data() || {};
+                    if (typeof remote.uid === 'string' && remote.uid.length > 0 && remote.uid !== user.uid) {
+                        return { conflict: true, foreign: true, remote, remoteRev: 0, remoteSavedAt: 0 };
+                    }
+                    const remoteRev = toSafeRev(remote.rev);
+                    const remoteSavedAt = toSafeSavedAt(remote.savedAt);
+                    let conflict = false;
+                    if (remoteRev > 0) {
+                        // Rev-aware check: server moved ahead of what this tab knows and it was not our own last write.
+                        conflict = remoteRev > knownRevBaseline && remoteRev !== lastWrittenRev;
+                    } else {
+                        // Legacy doc without rev: keep the original savedAt-based conflict check.
+                        conflict = (remoteSavedAt > knownSavedAtBaseline && remoteSavedAt !== lastWrittenSavedAt)
+                            || remoteSavedAt > payload.savedAt;
+                    }
+                    if (conflict) {
+                        return { conflict: true, foreign: false, remote, remoteRev, remoteSavedAt };
+                    }
+                    const nextRev = remoteRev + 1;
+                    tx.set(refDoc, { ...payload, rev: nextRev, uid: user.uid });
+                    return { conflict: false, foreign: false, rev: nextRev, savedAt: payload.savedAt, remoteRev, remoteSavedAt };
+                }
+                tx.set(refDoc, { ...payload, rev: 1, uid: user.uid });
+                return { conflict: false, foreign: false, rev: 1, savedAt: payload.savedAt, remoteRev: 0, remoteSavedAt: 0 };
+            });
+
+            if (txResult.foreign) {
+                bridge.setSaveStatus("Save blocked");
+                bridge.showToast("Cloud save milik akun lain. Penyimpanan dibatalkan.");
+                return false;
+            }
+
+            if (txResult.conflict) {
+                // Never overwrite server state: adopt the remote save and re-sync local state from it.
+                lastKnownCloudRev = txResult.remoteRev;
+                lastWrittenRev = txResult.remoteRev;
+                lastKnownCloudSavedAt = txResult.remoteSavedAt;
+                lastWrittenSavedAt = txResult.remoteSavedAt;
+                if (bridge.applySavePayload(txResult.remote, { expectedUid: user.uid })) {
+                    bridge.setSaveStatus("Cloud newer — loaded");
+                    bridge.showToast("Cloud save lebih baru ditemukan. Data terbaru dimuat.");
+                } else {
+                    bridge.setSaveStatus("Cloud conflict");
+                    bridge.showToast("Cloud save lebih baru ditemukan, tetapi gagal dimuat.");
+                }
+                return false;
+            }
+
+            lastKnownCloudRev = txResult.rev;
+            lastWrittenRev = txResult.rev;
+            lastKnownCloudSavedAt = txResult.savedAt;
+            lastWrittenSavedAt = txResult.savedAt;
+            bridge.setSaveStatus(`Auto-saved ${new Date(txResult.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
             return true;
         } catch (err) {
             console.error("Cloud save error:", err);
-            bridge.setSaveStatus("Save failed");
-            bridge.showToast(normalizeFirebaseError(err, "Gagal menyimpan progres ke cloud."));
+            const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) || err?.code === 'unavailable';
+            if (offline) {
+                bridge.setSaveStatus("Offline - local only");
+                if (!isAuto) bridge.showToast("Kamu sedang offline. Progres tetap di perangkat dan akan dicoba lagi saat online.");
+            } else {
+                bridge.setSaveStatus("Save failed");
+                bridge.showToast(normalizeFirebaseError(err, "Gagal menyimpan progres ke cloud."));
+            }
             return false;
         } finally {
             isSaving = false;
@@ -187,14 +248,19 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
             const snap = await getDoc(refDoc);
             if (snap.exists()) {
                 const data = snap.data() || {};
-                if (bridge.applySavePayload(data)) {
-                    const sa = (typeof data.savedAt === "number" && Number.isFinite(data.savedAt)) ? data.savedAt : 0;
+                const sa = toSafeSavedAt(data.savedAt);
+                const rv = toSafeRev(data.rev);
+                if (bridge.applySavePayload(data, { expectedUid: user.uid })) {
                     lastKnownCloudSavedAt = sa;
                     lastWrittenSavedAt = sa;
+                    lastKnownCloudRev = rv;
+                    lastWrittenRev = rv;
                     bridge.setSaveStatus(sa ? `Loaded ${new Date(sa).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Cloud: Loaded");
                     if (isStartup) bridge.showToast("Cloud save loaded!");
                     return true;
                 }
+                bridge.setSaveStatus("Cloud save rejected");
+                bridge.showToast("Cloud save tidak valid atau milik akun lain. Data lokal dipertahankan.");
             }
         } catch (err) {
             console.error("Cloud load error:", err);
@@ -204,7 +270,7 @@ export function installCloudSync({ getCurrentUser, db, rtdb, appId, getSaveDocRe
         return false;
     };
 
-    if (!visibilityListenerAttached && typeof document !== "undefined" && document.addEventListener) {
+    if (!visibilityListenerAttached && typeof document !== 'undefined' && document.addEventListener) {
         visibilityListenerAttached = true;
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "hidden") {

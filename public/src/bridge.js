@@ -81,7 +81,15 @@ export function installBridge(runtime) {
                 boss: runtime.boss ? { alive: true, x: Math.round(runtime.boss.x), y: Math.round(runtime.boss.y), hp: Math.round(runtime.boss.hp), maxHp: runtime.boss.maxHp, nextSpawnHpPct: runtime.boss.nextSpawnHpPct } : { alive: false }
             };
         },
-        applySavePayload(data) {
+        applySavePayload(data, options = {}) {
+            // Reject payloads tagged with a different account uid (legacy payloads without uid still load).
+            const expectedUid = (options && typeof options.expectedUid === 'string' && options.expectedUid)
+                ? options.expectedUid
+                : (typeof runtime.mpState?.uid === 'string' ? runtime.mpState.uid : '');
+            if (data && typeof data.uid === 'string' && data.uid.length > 0 && expectedUid && data.uid !== expectedUid) {
+                console.warn('Rejected save payload: uid mismatch');
+                return false;
+            }
             if (!data || !data.mapData || data.mapData.length !== runtime.MAP_W * runtime.MAP_H) return false;
             try {
                 runtime.map = []; runtime.tileHP = []; runtime.tileSeed = [];
