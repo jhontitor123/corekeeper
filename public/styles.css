@@ -195,6 +195,18 @@
             border-color: #a88753;
             box-shadow: inset 0 1px 2px rgba(75, 50, 20, .14);
         }
+        #settings-modal #btn-settings-bgm-mute[aria-pressed="true"]:hover,
+        #settings-modal #btn-settings-bgm-mute[aria-pressed="true"]:focus-visible {
+            color: #4a3a24;
+            background: #ead9b2;
+            border-color: #b68443;
+        }
+        #settings-modal #btn-settings-bgm-mute[aria-pressed="true"]:active {
+            color: #42331f;
+            background: #d9c390;
+            border-color: #a88753;
+            filter: brightness(0.97);
+        }
         #settings-modal #btn-settings-bgm-mute:disabled { opacity: .55; cursor: not-allowed; }
         #settings-modal #settings-bgm-volume {
             height: 6px;
@@ -219,15 +231,50 @@
             background: linear-gradient(#5886a0, #3c6078);
             border: 1px solid #345167;
             border-radius: 3px;
+            transition: background .15s ease, border-color .15s ease, filter .15s ease;
+        }
+        #settings-modal #btn-bind-submit:hover {
+            color: #f7fbfb;
+            background: linear-gradient(#447088, #2e4e64);
+            border-color: #274257;
+        }
+        #settings-modal #btn-bind-submit:active {
+            color: #f7fbfb;
+            background: linear-gradient(#3a6078, #274257);
+            border-color: #20384a;
         }
         #settings-modal #btn-logout {
             color: #fff2e8;
             background: linear-gradient(#a95345, #7d332c);
             border: 1px solid #702d27;
             border-radius: 3px;
+            transition: background .15s ease, border-color .15s ease, filter .15s ease;
+        }
+        #settings-modal #btn-logout:hover {
+            color: #fff2e8;
+            background: linear-gradient(#9c483c, #74302a);
+            border-color: #662923;
+        }
+        #settings-modal #btn-logout:active {
+            color: #fff2e8;
+            background: linear-gradient(#8a3e33, #642721);
+            border-color: #59211c;
+        }
+        /* Warm hover and press states for the two primary Options buttons (SIMPAN, BIND) that previously had no visible state. */
+        #settings-modal #btn-save-nickname:hover {
+            background: linear-gradient(#8f5c1f, #6f4716);
+            border-color: #603c11;
+        }
+        #settings-modal #btn-save-nickname:active {
+            background: linear-gradient(#7a4e1a, #5d3a12);
+            border-color: #52310e;
         }
         #settings-modal #btn-settings-close,
-        #craft-panel #btn-craft-close { color: #6a4c2c; }
+        #craft-panel #btn-craft-close { color: #5a3d20; }
+        #settings-modal #btn-settings-close:hover,
+        #settings-modal #btn-settings-close:focus-visible,
+        #craft-panel #btn-craft-close:hover,
+        #craft-panel #btn-craft-close:focus-visible { color: #6b4416; }
         #craft-panel { max-height: min(75vh, 620px); }
         #craft-panel .border-b { border-color: #aa8955; }
         #craft-panel button[id^="craft-"] {
@@ -236,8 +283,35 @@
             border: 1px solid #aa8a58;
             border-radius: 3px;
             box-shadow: inset 0 1px rgba(255, 255, 255, .45);
+            transition: background .15s ease, border-color .15s ease, filter .15s ease, box-shadow .15s ease;
         }
-        #craft-panel button[id^="craft-"]:hover { background: #fff1cd; border-color: #bb873c; }
+        /* Enabled MAKE/USE cards lift to a lighter parchment on hover/focus and settle slightly deeper on press; ink text stays dark. */
+        #craft-panel button[id^="craft-"]:not(:disabled):hover,
+        #craft-panel button[id^="craft-"]:not(:disabled):focus-visible {
+            color: #382c1d;
+            background: #fff1cd;
+            border-color: #bb873c;
+        }
+        #craft-panel button[id^="craft-"]:not(:disabled):active {
+            color: #2f2316;
+            background: #f2dfb4;
+            border-color: #a5762f;
+            box-shadow: inset 0 1px 3px rgba(75, 50, 20, .22);
+        }
+        /* Disabled and OWNED cards keep the same light parchment fill in every pointer/key state (no dark hover fill). */
+        #craft-panel button[id^="craft-"]:disabled,
+        #craft-panel button[id^="craft-"]:disabled:hover,
+        #craft-panel button[id^="craft-"]:disabled:focus-visible,
+        #craft-panel button[id^="craft-"]:disabled:active {
+            color: #1c130a;
+            background: rgba(255, 248, 225, .62);
+            border-color: #aa8a58;
+            box-shadow: inset 0 1px rgba(255, 255, 255, .45);
+            filter: none;
+        }
+        /* ui.js dims locked cards to 62% via an inline opacity, so their ink is deepened to stay legible through that dim. */
+        #craft-panel button[id^="craft-"]:disabled .font-bold,
+        #craft-panel button[id^="craft-"]:disabled .text-stone-400 { color: #1c130a; }
         #craft-panel .text-stone-400 { color: #756448; }
         #craft-panel .text-stone-200 { color: #4b4c4c; }
         #craft-panel .text-orange-300 { color: #95511d; }
@@ -245,6 +319,7 @@
         #craft-panel .text-yellow-300 { color: #795b17; }
         #craft-panel .text-sky-300 { color: #285b75; }
         #craft-panel .text-emerald-300 { color: #326a42; }
+        /* Action pills: MAKE / USE rest on a deep walnut gradient with cream text. */
         #craft-panel [id^="status-"],
         #craft-panel #craft-torch > span:last-child,
         #craft-panel #craft-heal > span:last-child {
@@ -256,36 +331,56 @@
             box-shadow: inset 0 1px rgba(255, 239, 186, .25);
             transition: background .15s ease, border-color .15s ease, filter .15s ease;
         }
-        #craft-panel button[id^="craft-"]:not(:disabled):hover > [id^="status-"],
-        #craft-panel #craft-torch:not(:disabled):hover > span:last-child,
-        #craft-panel #craft-heal:not(:disabled):hover > span:last-child {
-            background: linear-gradient(#846037, #5e4226);
-            border-color: #c4924c;
+        /* OWNED pills stay light sage with dark green text in rest, hover, focus and press states. */
+        #craft-panel [id^="status-"].bg-emerald-900\/60 {
+            color: #1c4a31;
+            background: #d6eedd;
+            border-color: #4f9473;
+            box-shadow: inset 0 1px rgba(255, 255, 255, .5);
+            filter: none;
         }
-        #craft-panel button[id^="craft-"]:not(:disabled):active > [id^="status-"],
+        #craft-panel button[id^="craft-"]:not(:disabled):hover > [id^="status-"].bg-emerald-900\/60,
+        #craft-panel button[id^="craft-"]:not(:disabled):focus-visible > [id^="status-"].bg-emerald-900\/60 {
+            color: #1c4a31;
+            background: #dff3e4;
+            border-color: #54966e;
+        }
+        #craft-panel button[id^="craft-"]:not(:disabled):active > [id^="status-"].bg-emerald-900\/60 {
+            color: #173f2a;
+            background: #c9e6d2;
+            border-color: #4f9473;
+            filter: none;
+        }
+        /* Locked AT SMITH pills stay pale parchment with near-black brown text in every state (the card keeps the 62% dim set by ui.js). */
+        #craft-panel [id^="status-"].bg-stone-900,
+        #craft-panel button[id^="craft-"]:disabled:hover > [id^="status-"].bg-stone-900,
+        #craft-panel button[id^="craft-"]:disabled:focus-visible > [id^="status-"].bg-stone-900,
+        #craft-panel button[id^="craft-"]:disabled:active > [id^="status-"].bg-stone-900 {
+            color: #1f1608;
+            background: #f8eed6;
+            border-color: #b08a52;
+            box-shadow: none;
+            filter: none;
+        }
+        /* Only MAKE / USE pills warm up on hover/focus and deepen on press; OWNED and AT SMITH pills never match these rules. */
+        #craft-panel button[id^="craft-"]:not(:disabled):hover > [id^="status-"].bg-stone-800,
+        #craft-panel button[id^="craft-"]:not(:disabled):focus-visible > [id^="status-"].bg-stone-800,
+        #craft-panel #craft-torch:not(:disabled):hover > span:last-child,
+        #craft-panel #craft-torch:not(:disabled):focus-visible > span:last-child,
+        #craft-panel #craft-heal:not(:disabled):hover > span:last-child,
+        #craft-panel #craft-heal:not(:disabled):focus-visible > span:last-child {
+            color: #fff8e8;
+            background: linear-gradient(#8a6438, #644728);
+            border-color: #c9974f;
+            filter: none;
+        }
+        #craft-panel button[id^="craft-"]:not(:disabled):active > [id^="status-"].bg-stone-800,
         #craft-panel #craft-torch:not(:disabled):active > span:last-child,
         #craft-panel #craft-heal:not(:disabled):active > span:last-child {
-            filter: brightness(0.92);
-        }
-        #craft-panel button[id^="craft-"]:disabled > [id^="status-"],
-        #craft-panel #craft-torch:disabled > span:last-child,
-        #craft-panel #craft-heal:disabled > span:last-child {
-            color: #6b5a41;
-            background: #e3d1a8;
-            border-color: #ad8a53;
-            box-shadow: none;
-        }
-        #craft-panel [id^="status-"].bg-emerald-900\/60 {
-            color: #205236;
-            background: #cce8d4;
-            border-color: #54966e;
-            box-shadow: none;
-        }
-        #craft-panel [id^="status-"].bg-stone-900 {
-            color: #6b5639;
-            background: #e6d2a6;
-            border-color: #ad8a53;
-            box-shadow: none;
+            color: #fff3d6;
+            background: linear-gradient(#5f4326, #43301b);
+            border-color: #b07f3c;
+            filter: none;
         }
         #town-building-panel {
             top: 50%;
@@ -677,6 +772,17 @@
         #btn-torch, #btn-mine { border-radius: 5px !important; }
         #btn-mine { min-width: 4.7rem; min-height: 4.7rem; }
         button:focus-visible, input:focus-visible { outline: 2px solid #67d5eb; outline-offset: 2px; }
+        /* Parchment modals use one warm bronze focus ring instead of the cyan HUD ring, browser-default outlines or Tailwind's transparent focus:outline-none. */
+        #craft-panel button:focus-visible,
+        #craft-panel input:focus-visible,
+        #settings-modal button:focus-visible,
+        #settings-modal input:focus-visible,
+        #settings-modal select:focus-visible,
+        #settings-modal textarea:focus-visible {
+            outline: 2px solid #8a5a1f;
+            outline-offset: 2px;
+        }
+        #settings-modal input:focus-visible { border-color: #a5762f; }
 
         @media (max-width: 900px) {
             #hud-actions {
